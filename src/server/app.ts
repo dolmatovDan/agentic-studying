@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { mkdir, rename } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
@@ -12,6 +13,7 @@ import type {
   CourseDetailResponse,
   CourseListResponse,
   CourseSummary,
+  DeleteCourseResponse,
   StepResponse,
 } from "../lib/api.ts";
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
@@ -115,6 +117,21 @@ export function createApp({ learningDir, staticDir, agent }: AppOptions) {
       progress: progress.ok ? progress.data : emptyProgress(p.id),
       generated: generatedSteps(dir, course.data),
     });
+  });
+
+  // Удаление — перенос папки курса в LEARNING_DIR/.trash/ (скрытые папки не считаются курсами).
+  api.delete("/courses/:id", async (c) => {
+    const p = parseParams(c, CourseParams);
+    if (p instanceof Response) return p;
+    const dir = join(learningDir, p.id);
+    if (!existsSync(join(dir, "course.json"))) return fail(c, 404, { error: `курс «${p.id}» не найден` });
+    const busy = agent?.jobs?.list({ course: p.id }).find((j) => j.status === "running");
+    if (busy) return fail(c, 409, { error: `по курсу идёт задача «${busy.title}» — дождись её или останови` });
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    const trash = join(".trash", `${p.id}-${stamp}`);
+    await mkdir(join(learningDir, ".trash"), { recursive: true });
+    await rename(dir, join(learningDir, trash));
+    return c.json<DeleteCourseResponse>({ id: p.id, trash });
   });
 
   api.get("/courses/:id/steps/:subtopic/:step", async (c) => {

@@ -3,7 +3,7 @@ import { api } from "@/lib/api.ts";
 import { notifyCoursesChanged } from "@/lib/courses-events.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
-import { stepHref } from "@/lib/use-hash-route.ts";
+import { homeHref, stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { Course, Progress } from "../../schema/index.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
@@ -118,7 +118,66 @@ export function CoursePlan({ courseId }: { courseId: string }) {
           </ol>
         </section>
       ))}
+
+      <DeleteCourse courseId={courseId} title={course.title} />
     </div>
+  );
+}
+
+/** Удаление с подтверждением прямо на странице: курс переезжает в learning/.trash/. */
+function DeleteCourse({ courseId, title }: { courseId: string; title: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const remove = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.deleteCourse(courseId);
+      notifyCoursesChanged();
+      window.location.hash = homeHref();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-12 border-t border-line pt-5 pb-8 text-sm">
+      {confirming ? (
+        <div className="grid gap-3 rounded-xl border border-bad/50 bg-bad-soft px-5 py-4">
+          <p>
+            Удалить курс «{title}»? Шаги, ответы и вопросы переедут в{" "}
+            <code className="font-mono text-[13px]">learning/.trash/</code> — оттуда курс можно вернуть, перенеся папку
+            обратно.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={remove}
+              disabled={busy}
+              className="rounded-lg bg-bad px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Удаляю…" : "Удалить"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              disabled={busy}
+              className="rounded-lg px-4 py-1.5 text-muted hover:text-text"
+            >
+              Отмена
+            </button>
+            {error && <span className="text-bad">{error}</span>}
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirming(true)} className="text-muted hover:text-bad">
+          Удалить курс…
+        </button>
+      )}
+    </section>
   );
 }
 

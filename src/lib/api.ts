@@ -18,6 +18,13 @@ export type CourseListResponse = {
   invalid: { id: string; issues: ApiIssue[] }[];
 };
 
+/** DELETE /api/courses/:id — курс перенесён в корзину `LEARNING_DIR/.trash/`. */
+export type DeleteCourseResponse = {
+  id: string;
+  /** Куда перенесён, относительно LEARNING_DIR (например `.trash/solana-2026-12-02T20-15-00`). */
+  trash: string;
+};
+
 export type CourseDetailResponse = {
   course: Course;
   progress: Progress;
