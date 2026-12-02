@@ -250,6 +250,7 @@ function ReviewScreen({
         </QuestionBlock>
       ))}
 
+      <LearnerQuestions progress={progress} step={step} />
       <AskQuestion courseId={courseId} step={step} onProgress={onProgress} />
 
       <Actions>
@@ -372,6 +373,32 @@ function OpenReview({
       </ul>
       {error && <ErrorNote>{error}</ErrorNote>}
     </>
+  );
+}
+
+/** Вопросы ученика по этому шагу и ответы на них из /review. */
+function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }) {
+  const key = `${step.subtopic}/${step.id}`;
+  const qs = progress.questions.filter((q) => q.step === key);
+  if (qs.length === 0) return null;
+  return (
+    <div className="mt-[26px] border-t border-line pt-5">
+      <h3 className="mb-3 text-[1.05em] font-semibold">Твои вопросы по шагу</h3>
+      <div className="grid gap-4">
+        {qs.map((q) => (
+          <div key={q.at + q.text}>
+            <div className="text-[15px] font-medium">{q.text}</div>
+            {q.answer ? (
+              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
+                <Markdown>{q.answer}</Markdown>
+              </div>
+            ) : (
+              <div className="mt-1 text-sm text-warn">● Ответ появится после /review</div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

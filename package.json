@@ -12,7 +12,9 @@
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "validate": "tsx scripts/validate.ts",
     "schema:export": "tsx scripts/export-schema.ts",
-    "lesson:context": "tsx scripts/lesson-context.ts"
+    "lesson:context": "tsx scripts/lesson-context.ts",
+    "review:pending": "tsx scripts/review.ts pending",
+    "review:apply": "tsx scripts/review.ts apply"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
