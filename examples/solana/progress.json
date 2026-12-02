@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "course": "solana",
+  "steps": {
+    "program-types/01": {
+      "status": "done",
+      "slide": 1,
+      "startedAt": "2026-12-01T20:10:00+03:00",
+      "completedAt": "2026-12-01T20:18:00+03:00"
+    },
+    "program-types/02": {
+      "status": "in_progress",
+      "slide": 1,
+      "pretest": { "pretest-token": 0 },
+      "startedAt": "2026-12-02T19:05:00+03:00"
+    }
+  },
+  "attempts": [
+    {
+      "question": "program-types/01/q1",
+      "at": "2026-12-01T20:16:00+03:00",
+      "answer": 0,
+      "confidence": "sure",
+      "result": "wrong"
+    },
+    {
+      "question": "program-types/01/q2",
+      "at": "2026-12-01T20:17:30+03:00",
+      "answer": "Потому что аккаунтом владеет программа, а не пользователь",
+      "confidence": "unsure",
+      "result": "partial",
+      "selfRubric": [0],
+      "review": {
+        "verdict": "partial",
+        "rubricMet": [0],
+        "feedback": "Верно про владельца. Не хватает второй половины: подпись — это согласие пользователя, а не право на запись. Запись всё равно делает программа по своей логике.",
+        "at": "2026-12-01T21:00:00+03:00"
+      }
+    }
+  ],
+  "questions": [
+    {
+      "step": "program-types/01",
+      "text": "А rent_epoch ещё используется?",
+      "at": "2026-12-01T20:18:00+03:00"
+    }
+  ],
+  "reviewQueue": [
+    { "question": "program-types/01/q1", "reason": "sure_wrong", "due": "2026-12-02", "intervalDays": 1 },
+    { "question": "program-types/01/q2", "reason": "partial", "due": "2026-12-02", "intervalDays": 1 }
+  ]
+}
