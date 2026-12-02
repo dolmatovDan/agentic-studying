@@ -107,3 +107,35 @@ examples/                  # пример урока для разработки
 5. [ ] Повторение в начале сессии, экспорт в Anki.
 6. [ ] Этап B: бэкенд на Agent SDK, проверка и вопросы в UI.
 7. [ ] Интерактивные виджеты, нормальный TTS.
+
+## Разработка
+
+Нужен Node 24.
+
+```sh
+npm install
+LEARNING_DIR=examples npm run dev   # API на :8787 + Vite на http://localhost:5173
+```
+
+`LEARNING_DIR` — папка с курсами (по умолчанию `~/brain/learning`). Курс — подпапка
+с `course.json`. В dev Vite проксирует `/api` на сервер. Порт API меняется через `PORT`.
+
+| Команда | Что делает |
+|---|---|
+| `npm run dev` | сервер (`tsx watch`) и Vite вместе |
+| `npm run build` | сборка фронтенда в `dist/web` |
+| `npm start` | сервер отдаёт API и собранный фронтенд (сначала `npm run build`) |
+| `npm test` | Vitest |
+| `npm run lint` / `npm run format` | Biome: проверка / исправление |
+| `npm run typecheck` | `tsc` для node-части (`tsconfig.node.json`) и web (`tsconfig.web.json`) |
+| `npm run validate -- <папка курса>` | проверка курса по схеме и связей между файлами |
+| `npm run schema:export` | JSON Schema из Zod-схем в `schema/` |
+
+API (только чтение, всё проходит Zod-схемы):
+
+- `GET /api/courses` — курсы и сколько шагов сгенерировано из запланированных.
+- `GET /api/courses/:id` — `course.json`, `progress.json` (или пустой прогресс) и список сгенерированных шагов.
+- `GET /api/courses/:id/steps/:subtopic/:step` — шаг.
+
+Параметры пути проверяются схемами `Slug`/`StepId` (иначе 400), файлы, не прошедшие
+схему, — 422 со списком issues.
