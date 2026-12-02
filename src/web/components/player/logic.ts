@@ -12,12 +12,20 @@ export function planOrder(course: Course): StepRef[] {
 }
 
 /** Следующий по плану сгенерированный шаг после текущего; `undefined`, если такого нет. */
-export function nextGeneratedStep(course: Course, generated: Iterable<string>, current: StepRef): StepRef | undefined {
-  const gen = new Set(generated);
+/**
+ * Следующий шаг по плану курса (сгенерирован он или нет). Несгенерированные шаги
+ * не перепрыгиваются: учебный порядок важнее, такой шаг надо сначала сгенерировать /lesson.
+ */
+export function nextPlannedStep(
+  course: Course,
+  generated: Iterable<string>,
+  current: StepRef,
+): { ref: StepRef; generated: boolean } | undefined {
   const all = planOrder(course);
   const i = all.findIndex((r) => r.subtopic === current.subtopic && r.step === current.step);
-  if (i < 0) return undefined;
-  return all.slice(i + 1).find((r) => gen.has(stepKey(r)));
+  const ref = i < 0 ? undefined : all[i + 1];
+  if (!ref) return undefined;
+  return { ref, generated: new Set(generated).has(stepKey(ref)) };
 }
 
 /** Статус шага в оглавлении: пройден, текущий, доступен (сгенерирован), закрыт (не сгенерирован). */

@@ -29,6 +29,10 @@ export function CoursePlan({ courseId }: { courseId: string }) {
   const { course, progress, generated } = state.data;
   const gen = new Set(generated);
   const planned = course.subtopics.reduce((n, s) => n + s.steps.length, 0);
+  // Первый по плану несгенерированный шаг — подсказка, как продолжить курс.
+  const nextToGenerate = course.subtopics
+    .flatMap((sub) => sub.steps.map((step) => ({ sub, step })))
+    .find(({ sub, step }) => !gen.has(`${sub.id}/${step.id}`));
 
   return (
     <div className="max-w-[900px]">
@@ -37,6 +41,13 @@ export function CoursePlan({ courseId }: { courseId: string }) {
       <p className="mt-1 text-sm text-muted">
         Шагов сгенерировано {generated.length} из {planned}
       </p>
+
+      {nextToGenerate && (
+        <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
+          Следующий шаг <b>«{nextToGenerate.step.title}»</b> ещё не сгенерирован. Запусти в Claude Code:{" "}
+          <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">/lesson {course.id}</code>
+        </div>
+      )}
 
       {course.subtopics.map((sub) => (
         <section key={sub.id} className="mt-8 rounded-xl bg-surface p-5 shadow-studio">

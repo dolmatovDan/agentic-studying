@@ -11,7 +11,7 @@ import { ErrorBox } from "../ErrorBox.tsx";
 import { QuizFlow } from "../quiz/QuizFlow.tsx";
 import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
-import { applyStepPatch, nextGeneratedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
+import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
 import { Topbar } from "./Topbar.tsx";
 
@@ -148,8 +148,9 @@ function Player({
   }, [view, slide, goTo]);
 
   const onFinish = useCallback(() => {
-    const nxt = nextGeneratedStep(course, generated, at);
-    window.location.hash = nxt ? stepHref(courseId, nxt.subtopic, nxt.step) : courseHref(courseId);
+    // Несгенерированный следующий шаг — в план курса: там подсказка, как его сгенерировать.
+    const nxt = nextPlannedStep(course, generated, at);
+    window.location.hash = nxt?.generated ? stepHref(courseId, nxt.ref.subtopic, nxt.ref.step) : courseHref(courseId);
   }, [course, generated, at, courseId]);
 
   const [transcript, setTranscript] = useState(() => localStorage.getItem(TRANSCRIPT_KEY) === "1");

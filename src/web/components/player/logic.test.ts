@@ -4,7 +4,7 @@ import {
   applyStepPatch,
   dueReviews,
   localToday,
-  nextGeneratedStep,
+  nextPlannedStep,
   outlineStatus,
   plural,
   resumeSlide,
@@ -35,24 +35,31 @@ const progress = (p: Partial<Progress> = {}): Progress => ({
   ...p,
 });
 
-describe("nextGeneratedStep", () => {
+describe("nextPlannedStep", () => {
   it("следующий шаг подтемы", () => {
-    expect(nextGeneratedStep(course, ["a/01", "a/02"], { subtopic: "a", step: "01" })).toEqual({
-      subtopic: "a",
-      step: "02",
+    expect(nextPlannedStep(course, ["a/01", "a/02"], { subtopic: "a", step: "01" })).toEqual({
+      ref: { subtopic: "a", step: "02" },
+      generated: true,
     });
   });
 
-  it("пропускает несгенерированные и переходит в следующую подтему", () => {
-    expect(nextGeneratedStep(course, ["a/02", "b/01"], { subtopic: "a", step: "02" })).toEqual({
-      subtopic: "b",
-      step: "01",
+  it("не перепрыгивает несгенерированный шаг", () => {
+    expect(nextPlannedStep(course, ["a/02", "b/01"], { subtopic: "a", step: "02" })).toEqual({
+      ref: { subtopic: "a", step: "03" },
+      generated: false,
+    });
+  });
+
+  it("переходит в следующую подтему", () => {
+    expect(nextPlannedStep(course, ["b/01"], { subtopic: "a", step: "03" })).toEqual({
+      ref: { subtopic: "b", step: "01" },
+      generated: true,
     });
   });
 
   it("нет следующего — undefined", () => {
-    expect(nextGeneratedStep(course, ["a/01", "a/02"], { subtopic: "a", step: "02" })).toBeUndefined();
-    expect(nextGeneratedStep(course, ["a/01"], { subtopic: "x", step: "01" })).toBeUndefined();
+    expect(nextPlannedStep(course, [], { subtopic: "b", step: "01" })).toBeUndefined();
+    expect(nextPlannedStep(course, ["a/01"], { subtopic: "x", step: "01" })).toBeUndefined();
   });
 });
 
