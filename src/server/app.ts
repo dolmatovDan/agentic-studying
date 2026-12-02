@@ -14,6 +14,7 @@ import type {
   CourseListResponse,
   CourseSummary,
   DeleteCourseResponse,
+  StatsResponse,
   StepResponse,
 } from "../lib/api.ts";
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
@@ -34,6 +35,7 @@ import {
   StepProgressPatchBody,
 } from "./progress.ts";
 import { InvalidProgressError, updateProgress } from "./progress-store.ts";
+import { loadStats } from "./stats.ts";
 
 export type AppOptions = {
   /** Абсолютный путь к папке с курсами. */
@@ -42,6 +44,8 @@ export type AppOptions = {
   staticDir?: string;
   /** Агент (Claude Agent SDK). Без него ручки /api/agent отвечают «не настроен». */
   agent?: { jobs?: JobManager; status: AgentStatusResponse };
+  /** JSONL с расходом агента (его пишет JobManager) — для статистики. */
+  usageFile?: string;
 };
 
 const CourseParams = z.object({ id: Slug });
@@ -82,7 +86,7 @@ class HttpFail extends Error {
   }
 }
 
-export function createApp({ learningDir, staticDir, agent }: AppOptions) {
+export function createApp({ learningDir, staticDir, agent, usageFile }: AppOptions) {
   const app = new Hono();
   const api = new Hono();
 
@@ -148,6 +152,8 @@ export function createApp({ learningDir, staticDir, agent }: AppOptions) {
       ? fail(c, 404, { error: `шаг ${p.id}/${p.subtopic}/${p.step} не найден` })
       : fail(c, 422, { error: `${label} не прошёл схему`, issues: res.issues });
   });
+
+  api.get("/stats", async (c) => c.json<StatsResponse>(await loadStats(learningDir, usageFile, new Date())));
 
   /* ---------------- Запись прогресса ---------------- */
 

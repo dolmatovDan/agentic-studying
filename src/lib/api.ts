@@ -145,3 +145,82 @@ export type AgentStatusResponse = {
  *   event: event  data: AgentEvent (новая строка лога)
  */
 export type AgentSseEvent = "job" | "event";
+
+/** Строка `.data/agent-usage.jsonl`: одна завершённая задача агента. */
+export type AgentUsageRecord = {
+  at: string;
+  kind: AgentJobKind;
+  course?: string;
+  status: AgentJobStatus;
+  costUsd?: number;
+};
+
+/* ================================================================
+   Статистика: `GET /api/stats` — только чтение, по всем курсам LEARNING_DIR.
+   ================================================================ */
+
+/** Счётчики ответов. pending — открытые ответы, которые ещё ждут проверки /review. */
+export type AnswerTally = { correct: number; partial: number; wrong: number; pending: number };
+
+export type ActivityDay = {
+  /** Локальная дата YYYY-MM-DD. */
+  date: string;
+  /** Сколько ответов на вопросы квизов дано в этот день. */
+  answers: number;
+  /** Были ли любые занятия: ответы, начатые или пройденные шаги. */
+  active: boolean;
+};
+
+/** Вопрос в «слабых местах». */
+export type WeakSpot = {
+  course: string;
+  courseTitle: string;
+  subtopic: string;
+  step: string;
+  /** «Подтема · Шаг». */
+  stepLabel: string;
+  /** Ключ вопроса `<подтема>/<шаг>/<id>`. */
+  question: string;
+  /** Текст вопроса (markdown) или ключ, если шага нет. */
+  text: string;
+  /** Для уверенно неверных — когда был ответ. */
+  at?: string;
+  /** Для очереди повторения — срок (YYYY-MM-DD) и на сколько дней просрочен (0 — сегодня). */
+  due?: string;
+  overdueDays?: number;
+};
+
+export type StatsResponse = {
+  /** Сегодня, локальная дата YYYY-MM-DD. */
+  today: string;
+  activity: {
+    /** Дней подряд с занятиями, по сегодня (или по вчера, если сегодня ещё не занимался). */
+    streak: number;
+    activeDays: number;
+    /** Последние недели целиком, с понедельника; последний день — сегодня. */
+    days: ActivityDay[];
+  };
+  accuracy: {
+    total: AnswerTally;
+    courses: {
+      id: string;
+      title: string;
+      total: AnswerTally;
+      subtopics: { id: string; title: string; tally: AnswerTally }[];
+    }[];
+  };
+  weak: {
+    /** Ответил «уверен», но неверно, и с тех пор не ответил верно. */
+    sureWrong: WeakSpot[];
+    /** Очередь повторения: срок подошёл или прошёл. */
+    due: WeakSpot[];
+  };
+  agent: {
+    monthUsd: number;
+    totalUsd: number;
+    jobs: number;
+    byKind: { kind: AgentJobKind; count: number; costUsd: number }[];
+  };
+  /** Курсы, пропущенные из-за ошибок схемы. */
+  skipped: string[];
+};

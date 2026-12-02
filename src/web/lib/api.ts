@@ -9,6 +9,7 @@ import type {
   LearnerQuestionInput,
   QuizSubmission,
   SelfRubricPatch,
+  StatsResponse,
   StepProgressPatch,
   StepResponse,
 } from "../../lib/api.ts";
@@ -46,6 +47,7 @@ export const api = {
   courses: () => get<CourseListResponse>("/courses"),
   course: (id: string) => get<CourseDetailResponse>(c(id)),
   deleteCourse: (id: string) => request<DeleteCourseResponse>(c(id), { method: "DELETE" }),
+  stats: () => get<StatsResponse>("/stats"),
   step: (id: string, subtopic: string, step: string) => get<StepResponse>(`${c(id)}/steps/${subtopic}/${step}`),
 
   // Запись прогресса — контракт в src/lib/api.ts.
