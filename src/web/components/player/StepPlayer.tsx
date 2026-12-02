@@ -4,21 +4,34 @@ import { api } from "@/lib/api.ts";
 import { useSpeech } from "@/lib/speech.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, stepHref } from "@/lib/use-hash-route.ts";
-import { cn } from "@/lib/utils.ts";
 import type { StepProgressPatch } from "../../../lib/api.ts";
 import type { Course, Progress, Step } from "../../../schema/index.ts";
 import { ErrorBox } from "../ErrorBox.tsx";
 import { QuizFlow } from "../quiz/QuizFlow.tsx";
 import { SlideView } from "../slides/SlideView.tsx";
-import { Dock } from "./Dock.tsx";
+import { Dock, Transcript } from "./Dock.tsx";
 import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
+import { SidePanel, type SideTab } from "./SidePanel.tsx";
 import { SlideQuestions } from "./SlideQuestions.tsx";
 import { Topbar } from "./Topbar.tsx";
 
 const QUIZ_NARRATION = "Ответь на вопросы и отметь, насколько уверен в каждом ответе.";
 const OUTLINE_KEY = "player-outline";
-const TRANSCRIPT_KEY = "player-transcript";
+const SIDE_KEY = "player-side";
+/** Уже этого правая панель и оглавление вместе не помещаются — оглавление сворачивается. */
+const NARROW = "(max-width: 1599px)";
+
+function useMediaQuery(query: string): boolean {
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
 
 /** Страница шага: загрузка курса и шага, затем плеер. */
 export function StepPlayer({ courseId, subtopic, step }: { courseId: string } & StepRef) {
@@ -95,7 +108,7 @@ function Player({
   const [progress, setProgress] = useState(initialProgress);
   const [slide, setSlide] = useState(() => resumeSlide(initialProgress, key, total));
   const [view, setView] = useState<"slides" | "quiz">("slides");
-  const [outlineOpen, toggleOutline] = useOutlinePref();
+  const [outlinePref, toggleOutlinePref] = useOutlinePref();
   const stageRef = useRef<HTMLElement>(null);
 
   // Запись прогресса: сначала локально, потом на сервер. Ответ сервера принимаем,
@@ -154,23 +167,30 @@ function Player({
     window.location.hash = nxt?.generated ? stepHref(courseId, nxt.ref.subtopic, nxt.ref.step) : courseHref(courseId);
   }, [course, generated, at, courseId]);
 
-  // Вопрос по слайду: Q открывает поле и ставит в него фокус, повторное Q — закрывает.
-  const [askOpen, setAskOpen] = useState(false);
+  // Правая панель: «Вопросы» (Q) и «Текст» (T). Повторное нажатие закрывает.
+  const [side, setSide] = useState<SideTab | null>(() => {
+    const v = localStorage.getItem(SIDE_KEY);
+    return v === "questions" || v === "transcript" ? v : null;
+  });
+  useEffect(() => localStorage.setItem(SIDE_KEY, side ?? ""), [side]);
+  const toggleSide = useCallback((t: SideTab) => setSide((cur) => (cur === t ? null : t)), []);
   const askRef = useRef<HTMLTextAreaElement>(null);
-  const toggleAsk = useCallback(() => setAskOpen((o) => !o), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: фокус в поле при открытии вкладки и смене слайда
   useEffect(() => {
-    if (askOpen) askRef.current?.focus({ preventScroll: false });
-  }, [askOpen]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: новый слайд — поле закрыто
-  useEffect(() => setAskOpen(false), [slide, view]);
+    if (side === "questions" && view === "slides") askRef.current?.focus({ preventScroll: true });
+  }, [side, view, slide]);
 
-  const [transcript, setTranscript] = useState(() => localStorage.getItem(TRANSCRIPT_KEY) === "1");
-  const toggleTranscript = useCallback(() => {
-    setTranscript((v) => {
-      localStorage.setItem(TRANSCRIPT_KEY, v ? "0" : "1");
-      return !v;
-    });
-  }, []);
+  // На ноутбуке оглавление уступает место правой панели.
+  const narrow = useMediaQuery(NARROW);
+  const sideShown = side !== null && view === "slides";
+  const outlineOpen = outlinePref && !(sideShown && narrow);
+  const toggleOutline = useCallback(() => {
+    if (sideShown && narrow) {
+      // Пользователь явно хочет оглавление — уступает панель.
+      setSide(null);
+      if (!outlinePref) toggleOutlinePref();
+    } else toggleOutlinePref();
+  }, [sideShown, narrow, outlinePref, toggleOutlinePref]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -179,14 +199,14 @@ function Player({
       else if (e.key === "ArrowLeft") prev();
       else if (e.key === " ") speech.toggle();
       else if (e.code === "KeyO") toggleOutline();
-      else if (e.code === "KeyT") toggleTranscript();
-      else if (e.code === "KeyQ" && view === "slides") toggleAsk();
+      else if (e.code === "KeyT") toggleSide("transcript");
+      else if (e.code === "KeyQ" && view === "slides") toggleSide("questions");
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, speech.toggle, toggleOutline, toggleTranscript, toggleAsk, view]);
+  }, [next, prev, speech.toggle, toggleOutline, toggleSide, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
@@ -194,10 +214,8 @@ function Player({
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className={cn(
-          "grid h-full grid-rows-[auto_minmax(0,1fr)_auto]",
-          outlineOpen ? "grid-cols-[280px_minmax(0,1fr)]" : "grid-cols-[0_minmax(0,1fr)]",
-        )}
+        className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]"
+        style={{ gridTemplateColumns: `${outlineOpen ? "280px" : "0"} minmax(0,1fr) ${sideShown ? "380px" : "0"}` }}
       >
         <Topbar
           course={course}
@@ -230,23 +248,11 @@ function Player({
             transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
           >
             {view === "slides" && current ? (
-              <>
-                <SlideView
-                  slide={current}
-                  pretestChoice={progress.steps[key]?.pretest[current.id]}
-                  onPretestChoice={(i) => save({ pretest: { [current.id]: i } })}
-                />
-                <SlideQuestions
-                  courseId={courseId}
-                  step={step}
-                  slide={slide}
-                  progress={progress}
-                  onProgress={acceptProgress}
-                  open={askOpen}
-                  onClose={() => setAskOpen(false)}
-                  inputRef={askRef}
-                />
-              </>
+              <SlideView
+                slide={current}
+                pretestChoice={progress.steps[key]?.pretest[current.id]}
+                onPretestChoice={(i) => save({ pretest: { [current.id]: i } })}
+              />
             ) : (
               <QuizFlow
                 courseId={courseId}
@@ -258,6 +264,32 @@ function Player({
             )}
           </motion.div>
         </main>
+        {sideShown ? (
+          <SidePanel
+            tab={side}
+            onTab={setSide}
+            onClose={() => setSide(null)}
+            questionCount={progress.questions.filter((q) => q.step === key && q.slide === slide).length}
+          >
+            {side === "questions" ? (
+              <SlideQuestions
+                courseId={courseId}
+                step={step}
+                slide={slide}
+                progress={progress}
+                onProgress={acceptProgress}
+                onClose={() => setSide(null)}
+                inputRef={askRef}
+              />
+            ) : (
+              <div className="h-full overflow-y-auto px-5 py-4">
+                <Transcript speech={speech} text={narration} />
+              </div>
+            )}
+          </SidePanel>
+        ) : (
+          <div />
+        )}
         <Dock
           speech={speech}
           text={narration}
@@ -267,10 +299,10 @@ function Player({
           onPrev={prev}
           onNext={next}
           onBackToSlides={() => setView("slides")}
-          transcript={transcript}
-          onToggleTranscript={toggleTranscript}
-          askOpen={askOpen}
-          onAsk={toggleAsk}
+          transcript={sideShown && side === "transcript"}
+          onToggleTranscript={() => toggleSide("transcript")}
+          askOpen={sideShown && side === "questions"}
+          onAsk={() => toggleSide("questions")}
         />
       </div>
     </MotionConfig>

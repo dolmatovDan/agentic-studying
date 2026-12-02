@@ -5,7 +5,7 @@ import type { SlideOf } from "./types.ts";
 export function TextSlide({ slide }: { slide: SlideOf<"text"> }) {
   return (
     <>
-      <Markdown className="text-[1.12em] text-muted [&_strong]:text-text">{slide.body}</Markdown>
+      <Markdown className="text-[1.08em] leading-relaxed text-text/90">{slide.body}</Markdown>
       {slide.cards && slide.cards.length > 0 && (
         <div className="mt-[18px] grid grid-cols-2 gap-3.5 max-sm:grid-cols-1">
           {slide.cards.map((card) => (
@@ -22,7 +22,11 @@ export function TextSlide({ slide }: { slide: SlideOf<"text"> }) {
           ))}
         </div>
       )}
-      {slide.footer && <Markdown className="mt-5">{slide.footer}</Markdown>}
+      {slide.footer && (
+        <Markdown className="mt-5 border-l-[3px] border-accent/60 pl-4 text-[15px] text-muted [&_strong]:text-text">
+          {slide.footer}
+        </Markdown>
+      )}
     </>
   );
 }

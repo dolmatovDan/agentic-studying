@@ -28,7 +28,7 @@ export function Dock({
   onPrev: () => void;
   onNext: () => void;
   onBackToSlides: () => void;
-  /** Показан ли полный текст озвучки над панелью. */
+  /** Открыта ли вкладка «Текст» в правой панели. */
   transcript: boolean;
   onToggleTranscript: () => void;
   /** Открыто ли поле вопроса по слайду. */
@@ -40,7 +40,6 @@ export function Dock({
 
   return (
     <footer className="col-span-full border-t border-line bg-surface">
-      {transcript && <Transcript speech={speech} text={text} />}
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-[18px] px-5 py-2.5">
         <div className="flex items-center gap-3">
           <span title={speech.supported ? undefined : "Браузер не поддерживает озвучку (Web Speech API)"}>
@@ -84,7 +83,7 @@ export function Dock({
         </div>
 
         {transcript ? (
-          <div className="text-sm text-muted">Текст озвучки открыт выше · T — свернуть</div>
+          <div className="text-sm text-muted">Текст озвучки — в панели справа · T — свернуть</div>
         ) : (
           <button
             type="button"
@@ -137,7 +136,7 @@ function Subtitles({ speech, text }: { speech: Speech; text: string }) {
 }
 
 /** Полный текст озвучки; текущее слово подсвечено и прокручивается в зону видимости. */
-function Transcript({ speech, text }: { speech: Speech; text: string }) {
+export function Transcript({ speech, text }: { speech: Speech; text: string }) {
   const active = speech.status !== "idle" ? speech.wordIndex : -1;
   const currentRef = useRef<HTMLSpanElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: прокрутка при смене текущего слова
@@ -146,8 +145,8 @@ function Transcript({ speech, text }: { speech: Speech; text: string }) {
   }, [active]);
 
   return (
-    <div className="max-h-[28vh] overflow-y-auto border-b border-line px-5 py-3.5">
-      <p className="mx-auto max-w-[900px] text-[15px] leading-relaxed text-muted">
+    <div>
+      <p className="text-[15px] leading-relaxed text-muted">
         {speech.words.length === 0
           ? text
           : speech.words.map((w, i) => (

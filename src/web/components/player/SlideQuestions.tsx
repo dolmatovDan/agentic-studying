@@ -1,7 +1,6 @@
-import { type RefObject, useEffect, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
-import { cn } from "@/lib/utils.ts";
 import type { AgentJob } from "../../../lib/api.ts";
 import type { Progress, Step } from "../../../schema/index.ts";
 import { Markdown } from "../content/Markdown.tsx";
@@ -16,7 +15,6 @@ export function SlideQuestions({
   slide,
   progress,
   onProgress,
-  open,
   onClose,
   inputRef,
 }: {
@@ -25,7 +23,6 @@ export function SlideQuestions({
   slide: number;
   progress: Progress;
   onProgress: (p: Progress) => void;
-  open: boolean;
   onClose: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -64,29 +61,42 @@ export function SlideQuestions({
 
   useEffect(() => setError(agent.error), [agent.error]);
 
-  if (!open && items.length === 0) return null;
+  // Новый вопрос или ответ — прокрутка к началу последнего вопроса.
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastAnswer = items.at(-1)?.q.answer;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: прокрутка при новых вопросах и ответах
+  useEffect(() => {
+    const last = listRef.current?.lastElementChild as HTMLElement | null | undefined;
+    if (last) listRef.current?.scrollTo({ top: last.offsetTop - 16, behavior: "smooth" });
+  }, [items.length, lastAnswer, slide]);
 
   return (
-    <section className="mt-6 grid gap-4 rounded-xl border border-line bg-surface px-6 py-5">
-      {items.map(({ q, index }) => (
-        <div key={q.at + q.text}>
-          <div className="text-[15px] font-medium">
-            <span className="mr-2 text-accent">?</span>
-            {q.text}
-          </div>
-          {q.answer ? (
-            <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
-              <Markdown>{q.answer}</Markdown>
+    <div className="flex h-full min-h-0 flex-col">
+      <div ref={listRef} className="relative grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-5 py-4">
+        {items.length === 0 && (
+          <p className="text-sm leading-relaxed text-muted">
+            Вопросов по слайду {slide + 1} пока нет. Спроси, что непонятно — ответ появится здесь.
+          </p>
+        )}
+        {items.map(({ q, index }) => (
+          <div key={q.at + q.text}>
+            <div className="text-[15px] font-medium">
+              <span className="mr-2 text-accent">?</span>
+              {q.text}
             </div>
-          ) : (
-            <Pending job={agent.job?.question === index ? agent.job : undefined} configured={!!status?.configured} />
-          )}
-        </div>
-      ))}
-
-      {open && (
+            {q.answer ? (
+              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[14.5px] leading-relaxed">
+                <Markdown>{q.answer}</Markdown>
+              </div>
+            ) : (
+              <Pending job={agent.job?.question === index ? agent.job : undefined} configured={!!status?.configured} />
+            )}
+          </div>
+        ))}
+      </div>
+      {
         <form
-          className={cn(items.length > 0 && "border-t border-line pt-4")}
+          className="border-t border-line px-5 py-3.5"
           onSubmit={(e) => {
             e.preventDefault();
             send();
@@ -110,10 +120,8 @@ export function SlideQuestions({
             }}
           />
           <div className="mt-2 flex items-center gap-3 text-sm">
-            <span className="flex-1 text-muted">
-              {status?.configured
-                ? "Enter — спросить, Shift+Enter — новая строка, Esc — закрыть"
-                : "Агент выключен: вопрос сохранится, ответ появится после /review"}
+            <span className="flex-1 text-xs text-muted">
+              {status?.configured ? "Enter — спросить" : "Ответ появится после /review"}
             </span>
             {error && <span className="text-bad">{error}</span>}
             <button
@@ -125,8 +133,8 @@ export function SlideQuestions({
             </button>
           </div>
         </form>
-      )}
-    </section>
+      }
+    </div>
   );
 }
 

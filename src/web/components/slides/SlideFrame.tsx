@@ -28,7 +28,7 @@ export function SlideFrame({ slide, children }: { slide: Slide; children: ReactN
   const sources = slide.sources;
   return (
     <section
-      className="relative min-h-[460px] rounded-xl bg-surface px-12 pt-10 pb-12 shadow-studio max-sm:px-6 max-sm:pt-7"
+      className="relative rounded-xl bg-surface px-12 pt-10 pb-12 shadow-studio max-sm:px-6 max-sm:pt-7"
       data-slide-kind={slide.kind}
     >
       {slide.kicker && (
