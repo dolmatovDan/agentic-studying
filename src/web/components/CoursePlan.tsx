@@ -1,0 +1,94 @@
+import { api } from "@/lib/api.ts";
+import { useFetch } from "@/lib/use-fetch.ts";
+import { cn } from "@/lib/utils.ts";
+import type { Progress } from "../../schema/index.ts";
+import { ErrorBox } from "./ErrorBox.tsx";
+
+type StepStatus = "done" | "in_progress" | "not_started" | "not_generated";
+
+const STATUS_LABEL: Record<StepStatus, string> = {
+  done: "пройден",
+  in_progress: "в процессе",
+  not_started: "не начат",
+  not_generated: "не сгенерирован",
+};
+
+function stepStatus(key: string, generated: Set<string>, progress: Progress): StepStatus {
+  const p = progress.steps[key];
+  if (p) return p.status;
+  return generated.has(key) ? "not_started" : "not_generated";
+}
+
+export function CoursePlan({ courseId }: { courseId: string }) {
+  const [state] = useFetch(() => api.course(courseId), [courseId]);
+
+  if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
+  if (state.status === "error") return <ErrorBox error={state.error} />;
+
+  const { course, progress, generated } = state.data;
+  const gen = new Set(generated);
+  const planned = course.subtopics.reduce((n, s) => n + s.steps.length, 0);
+
+  return (
+    <div className="max-w-[900px]">
+      <h1 className="text-[1.9rem] leading-tight font-[650]">{course.title}</h1>
+      <p className="mt-2 text-muted">{course.description}</p>
+      <p className="mt-1 text-sm text-muted">
+        Шагов сгенерировано {generated.length} из {planned}
+      </p>
+
+      {course.subtopics.map((sub) => (
+        <section key={sub.id} className="mt-8 rounded-xl bg-surface p-5 shadow-studio">
+          <h3 className="mb-1 text-[15px] font-[650]">{sub.title}</h3>
+          <p className="mb-4 text-[13px] text-muted">{sub.summary}</p>
+          <ol className="grid gap-1">
+            {sub.steps.map((step, i) => {
+              const status = stepStatus(`${sub.id}/${step.id}`, gen, progress);
+              return (
+                <li
+                  key={step.id}
+                  className={cn(
+                    "grid grid-cols-[26px_1fr_auto] items-start gap-2 rounded-lg p-2 text-sm leading-snug",
+                    status === "in_progress" && "bg-accent-soft",
+                    status === "not_generated" && "text-muted",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid size-[22px] place-items-center rounded-full bg-surface-2 text-xs font-semibold text-muted",
+                      status === "done" && "bg-ok-soft text-ok",
+                      status === "in_progress" && "bg-accent text-white",
+                    )}
+                  >
+                    {status === "done" ? "✓" : i + 1}
+                  </span>
+                  <div>
+                    <div className="font-medium">{step.title}</div>
+                    <div className="mt-0.5 text-[13px] text-muted">{step.summary}</div>
+                  </div>
+                  <StatusPill status={status} />
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function StatusPill({ status }: { status: StepStatus }) {
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        status === "done" && "bg-ok-soft text-ok",
+        status === "in_progress" && "bg-accent text-white",
+        status === "not_started" && "bg-surface-2 text-text",
+        status === "not_generated" && "bg-surface-2 text-muted",
+      )}
+    >
+      {STATUS_LABEL[status]}
+    </span>
+  );
+}

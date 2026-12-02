@@ -1,0 +1,28 @@
+import { CourseList } from "./components/CourseList.tsx";
+import { CoursePlan } from "./components/CoursePlan.tsx";
+import { useHashRoute } from "./lib/use-hash-route.ts";
+
+export function App() {
+  const { courseId } = useHashRoute();
+  return (
+    <div className="grid h-full grid-cols-[280px_1fr] grid-rows-[auto_1fr]">
+      <header className="col-span-full flex items-center gap-4 border-b border-line bg-surface px-5 py-3 text-sm text-muted">
+        <a href="#/" className="font-semibold text-text">
+          agentic-studying
+        </a>
+        {courseId && (
+          <>
+            <span className="opacity-50">/</span>
+            <span>{courseId}</span>
+          </>
+        )}
+      </header>
+      <aside className="overflow-y-auto border-r border-line bg-surface px-4 py-5">
+        <CourseList activeId={courseId} />
+      </aside>
+      <main className="overflow-y-auto px-10 py-8">
+        {courseId ? <CoursePlan courseId={courseId} /> : <p className="text-muted">Выберите курс слева.</p>}
+      </main>
+    </div>
+  );
+}

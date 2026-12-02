@@ -1,0 +1,64 @@
+import { Button } from "@/components/ui/button.tsx";
+import { api } from "@/lib/api.ts";
+import { useFetch } from "@/lib/use-fetch.ts";
+import { courseHref } from "@/lib/use-hash-route.ts";
+import { cn } from "@/lib/utils.ts";
+import { ErrorBox } from "./ErrorBox.tsx";
+
+export function CourseList({ activeId }: { activeId: string | undefined }) {
+  const [state, reload] = useFetch(api.courses, []);
+
+  return (
+    <div>
+      <div className="mb-4 flex items-center justify-between">
+        <h3 className="text-[15px] font-semibold">Курсы</h3>
+        <Button variant="ghost" size="xs" className="text-muted" onClick={reload}>
+          Обновить
+        </Button>
+      </div>
+
+      {state.status === "loading" && <p className="text-sm text-muted">Загрузка…</p>}
+      {state.status === "error" && <ErrorBox error={state.error} />}
+      {state.status === "ok" && (
+        <>
+          {state.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
+          <ul className="grid gap-1">
+            {state.data.courses.map((c) => (
+              <li key={c.id}>
+                <a
+                  href={courseHref(c.id)}
+                  className={cn(
+                    "block rounded-lg p-2 text-sm leading-snug hover:bg-surface-2",
+                    c.id === activeId && "bg-accent-soft hover:bg-accent-soft",
+                  )}
+                >
+                  <div className="font-medium">{c.title}</div>
+                  <div className="mt-0.5 text-[13px] text-muted">
+                    сгенерировано {c.generated} из {c.planned}
+                  </div>
+                  <Meter value={c.generated} max={c.planned} />
+                </a>
+              </li>
+            ))}
+          </ul>
+          {state.data.invalid.map((c) => (
+            <div key={c.id} className="mt-3">
+              <ErrorBox error={new Error(`${c.id}: course.json не прошёл схему`)} />
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Meter({ value, max }: { value: number; max: number }) {
+  return (
+    <div className="mt-1.5 flex gap-1">
+      {Array.from({ length: max }, (_, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: отрезки шкалы не переупорядочиваются
+        <span key={i} className={cn("h-1 flex-1 rounded-sm", i < value ? "bg-accent" : "bg-line")} />
+      ))}
+    </div>
+  );
+}
