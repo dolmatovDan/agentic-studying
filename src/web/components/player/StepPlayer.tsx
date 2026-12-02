@@ -17,6 +17,7 @@ import { Topbar } from "./Topbar.tsx";
 
 const QUIZ_NARRATION = "Ответь на вопросы и отметь, насколько уверен в каждом ответе.";
 const OUTLINE_KEY = "player-outline";
+const TRANSCRIPT_KEY = "player-transcript";
 
 /** Страница шага: загрузка курса и шага, затем плеер. */
 export function StepPlayer({ courseId, subtopic, step }: { courseId: string } & StepRef) {
@@ -151,6 +152,14 @@ function Player({
     window.location.hash = nxt ? stepHref(courseId, nxt.subtopic, nxt.step) : courseHref(courseId);
   }, [course, generated, at, courseId]);
 
+  const [transcript, setTranscript] = useState(() => localStorage.getItem(TRANSCRIPT_KEY) === "1");
+  const toggleTranscript = useCallback(() => {
+    setTranscript((v) => {
+      localStorage.setItem(TRANSCRIPT_KEY, v ? "0" : "1");
+      return !v;
+    });
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
@@ -158,12 +167,13 @@ function Player({
       else if (e.key === "ArrowLeft") prev();
       else if (e.key === " ") speech.toggle();
       else if (e.code === "KeyO") toggleOutline();
+      else if (e.code === "KeyT") toggleTranscript();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, speech.toggle, toggleOutline]);
+  }, [next, prev, speech.toggle, toggleOutline, toggleTranscript]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
@@ -232,6 +242,8 @@ function Player({
           onPrev={prev}
           onNext={next}
           onBackToSlides={() => setView("slides")}
+          transcript={transcript}
+          onToggleTranscript={toggleTranscript}
         />
       </div>
     </MotionConfig>
