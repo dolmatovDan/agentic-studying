@@ -45,7 +45,7 @@ export function AgentJobPanel({
   const events = full ? job.events : job.events.slice(-12);
 
   return (
-    <div className="rounded-xl border border-line bg-surface px-5 py-4 text-sm shadow-studio">
+    <div className="min-w-0 max-w-full overflow-hidden rounded-xl border border-line bg-surface px-5 py-4 text-sm shadow-studio">
       <div className="flex items-center gap-3">
         <span
           className={cn(
@@ -76,7 +76,7 @@ export function AgentJobPanel({
       {events.length > 0 && (
         <ol
           ref={log}
-          className="mt-3 max-h-56 overflow-y-auto rounded-lg bg-surface-2 px-3 py-2 font-mono text-[12.5px] leading-relaxed"
+          className="mt-3 max-h-56 min-w-0 overflow-x-hidden overflow-y-auto rounded-lg bg-surface-2 px-3 py-2 font-mono text-[12.5px] leading-relaxed"
         >
           {!full && job.events.length > events.length && (
             <li>
@@ -97,7 +97,7 @@ export function AgentJobPanel({
               )}
               title={e.text}
             >
-              {e.type === "text" ? `💬 ${e.text.split("\n")[0]}` : e.text}
+              {e.type === "text" ? `💬 ${e.text.split("\n")[0]}` : shortPaths(e.text)}
             </li>
           ))}
         </ol>
@@ -111,4 +111,11 @@ export function AgentJobPanel({
       )}
     </div>
   );
+}
+
+/** Длинные временные пути в логе — короче: загрузки и tmp macOS. */
+function shortPaths(text: string): string {
+  return text
+    .replace(/\/(?:private\/)?var\/folders\/[^\s]*?\/T\/agentic-studying-uploads\/[^/\s]+\//g, "загрузка/")
+    .replace(/\/(?:private\/)?var\/folders\/[^\s]*?\/T\//g, "tmp/");
 }

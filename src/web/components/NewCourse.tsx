@@ -35,7 +35,7 @@ export function NewCourse() {
       )}
 
       {agent.job ? (
-        <div className="mt-6 grid gap-3">
+        <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-3">
           <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />
           {agent.job.status === "done" && agent.job.course && (
             <a href={courseHref(agent.job.course)} className="font-semibold text-accent">
