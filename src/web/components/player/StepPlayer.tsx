@@ -63,6 +63,7 @@ export function StepPlayer({ courseId, subtopic, step }: { courseId: string } & 
       generated={detail.generated}
       step={stepData}
       initialProgress={detail.progress}
+      inKonspekt={detail.konspekt.includes(`${subtopic}/${step}`)}
     />
   );
 }
@@ -93,6 +94,7 @@ function Player({
   generated,
   step,
   initialProgress,
+  inKonspekt,
 }: {
   courseId: string;
   at: StepRef;
@@ -100,6 +102,7 @@ function Player({
   generated: string[];
   step: Step;
   initialProgress: Progress;
+  inKonspekt: boolean;
 }) {
   const key = stepKey(at);
   const total = step.slides.length;
@@ -274,6 +277,7 @@ function Player({
                 progress={progress}
                 onProgress={acceptProgress}
                 onFinish={onFinish}
+                inKonspekt={inKonspekt}
               />
             )}
           </motion.div>

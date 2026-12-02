@@ -15,6 +15,8 @@ export type QuizFlowProps = {
   onProgress: (progress: Progress) => void;
   /** Ученик закончил разбор и хочет дальше (к следующему шагу). */
   onFinish: () => void;
+  /** Есть ли уже раздел этого шага в konspekt.md курса. */
+  inKonspekt: boolean;
 };
 
 type Confidence = Attempt["confidence"];
@@ -36,7 +38,7 @@ export function QuizFlow(props: QuizFlowProps) {
   return <QuizFlowInner key={`${props.courseId}/${props.step.subtopic}/${props.step.id}`} {...props} />;
 }
 
-function QuizFlowInner({ courseId, step, progress, onProgress, onFinish }: QuizFlowProps) {
+function QuizFlowInner({ courseId, step, progress, onProgress, onFinish, inKonspekt }: QuizFlowProps) {
   const [current, setCurrent] = useState(progress);
   useEffect(() => setCurrent(progress), [progress]);
   const [mode, setMode] = useState<"quiz" | "review">(() => (hasAttempts(progress, step) ? "review" : "quiz"));
@@ -75,6 +77,7 @@ function QuizFlowInner({ courseId, step, progress, onProgress, onFinish }: QuizF
           onProgress={apply}
           onRetake={() => switchTo("quiz")}
           onFinish={onFinish}
+          inKonspekt={inKonspekt}
         />
       )}
     </section>
@@ -215,6 +218,7 @@ function ReviewScreen({
   onProgress,
   onRetake,
   onFinish,
+  inKonspekt,
 }: {
   courseId: string;
   step: Step;
@@ -222,6 +226,7 @@ function ReviewScreen({
   onProgress: (p: Progress) => void;
   onRetake: () => void;
   onFinish: () => void;
+  inKonspekt: boolean;
 }) {
   const items = lastAttempts(progress, step);
   const s = summarize(items);
@@ -237,6 +242,7 @@ function ReviewScreen({
       </div>
 
       <ReviewAgent courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
+      <KonspektAgent courseId={courseId} step={step} initial={inKonspekt} />
 
       {items.map((item, qi) => (
         <QuestionBlock key={item.question.id}>
@@ -417,6 +423,43 @@ function ReviewAgent({
       <span className="flex-1">Открытые ответы и вопросы ждут проверки: {waiting}.</span>
       <SecondaryButton onClick={() => agent.start({ kind: "review", course: courseId })}>
         Проверить сейчас
+      </SecondaryButton>
+      {agent.error && <ErrorNote>{agent.error}</ErrorNote>}
+    </div>
+  );
+}
+
+/** Необязательный конспект шага: раздел в `learning/<курс>/konspekt.md`. */
+function KonspektAgent({ courseId, step, initial }: { courseId: string; step: Step; initial: boolean }) {
+  const status = useAgentStatus();
+  const [saved, setSaved] = useState(initial);
+  const agent = useAgentJob({
+    course: courseId,
+    kinds: ["notes"],
+    onDone: (j) => j.status === "done" && setSaved(true),
+  });
+  const key = `${step.subtopic}/${step.id}`;
+  if (!status?.configured) return null;
+  if (agent.job && (agent.job.status !== "done" || agent.error)) {
+    return (
+      <div className="mb-5">
+        <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />
+      </div>
+    );
+  }
+  return (
+    <div className="mb-5 flex items-center gap-3 rounded-lg border border-line px-4 py-3 text-[15px]">
+      <span className="flex-1 text-muted">
+        {saved ? (
+          <>
+            Шаг есть в конспекте курса: <code className="font-mono text-[13px]">learning/{courseId}/konspekt.md</code>
+          </>
+        ) : (
+          "Добавить этот шаг в конспект курса в Obsidian?"
+        )}
+      </span>
+      <SecondaryButton onClick={() => agent.start({ kind: "notes", course: courseId, step: key })}>
+        {saved ? "Переписать раздел" : "В конспект"}
       </SecondaryButton>
       {agent.error && <ErrorNote>{agent.error}</ErrorNote>}
     </div>

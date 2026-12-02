@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -39,5 +39,33 @@ describe("удаление курса", () => {
     const app = createApp({ learningDir: dir, agent: { jobs, status: { configured: true, model: "m" } } });
     expect((await app.request("/api/courses/solana", { method: "DELETE" })).status).toBe(409);
     expect(existsSync(join(dir, "solana", "course.json"))).toBe(true);
+  });
+});
+
+describe("конспект шага (notes)", () => {
+  it("ответ агента становится разделом konspekt.md, курс видит шаг в konspekt", async () => {
+    const dir = scratch();
+    let prompt = "";
+    const jobs = new JobManager({
+      runner: async (spec) => {
+        prompt = spec.prompt;
+        return { result: "## Модель аккаунтов\n\nВсё — аккаунты.", costUsd: 0.02 };
+      },
+    });
+    const app = createApp({ learningDir: dir, agent: { jobs, status: { configured: true, model: "m" } } });
+    const res = await app.request("/api/agent/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "notes", course: "solana", step: "program-types/01" }),
+    });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as { id: string };
+    await jobs.settled(job.id);
+    expect(jobs.get(job.id)?.status).toBe("done");
+    expect(prompt).toContain("program-types/01.json");
+    const md = readFileSync(join(dir, "solana", "konspekt.md"), "utf8");
+    expect(md).toContain("<!-- step: program-types/01 -->\n## Модель аккаунтов");
+    const detail = (await (await app.request("/api/courses/solana")).json()) as { konspekt: string[] };
+    expect(detail.konspekt).toEqual(["program-types/01"]);
   });
 });

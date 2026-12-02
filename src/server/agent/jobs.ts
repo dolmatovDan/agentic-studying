@@ -28,6 +28,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     slide: z.number().int().min(0).optional(),
     text: Text(2000),
   }),
+  z.strictObject({ kind: z.literal("notes"), course: Slug, step: StepKey }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -55,6 +56,9 @@ export function describe(req: AgentJobRequest): {
     case "ask":
       // Промпт с содержимым шага собирает app.ts (ask.ts) и передаёт в start().
       return { title: "Вопрос по слайду", prompt: req.text, effort: "medium", mode: "answer" };
+    case "notes":
+      // Промпт собирает app.ts (notes.ts), ответ агента сервер вставляет в konspekt.md.
+      return { title: "Конспект шага", prompt: req.step, effort: "medium", mode: "answer" };
     case "next-step":
       return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high", mode: "skill" };
     case "add-goal":
@@ -103,10 +107,14 @@ export class JobManager {
     return (this.opts.now?.() ?? new Date()).toISOString();
   }
 
-  /** Вопросы не мешают генерации и разбору (только читают), но идут по одному. */
+  /**
+   * Вопросы и конспект не мешают генерации и разбору (агент только читает, пишет сервер),
+   * но идут по одному каждого вида.
+   */
   private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
     if (j.kind === "new-course") return "#new-course";
-    return j.kind === "ask" ? `#ask:${j.course}` : (j.course ?? "");
+    if (j.kind === "ask" || j.kind === "notes") return `#${j.kind}:${j.course}`;
+    return j.course ?? "";
   }
 
   private running(key: string) {

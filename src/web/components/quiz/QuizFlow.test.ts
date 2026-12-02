@@ -14,7 +14,14 @@ const progress = Progress.parse(JSON.parse(progressRaw));
 
 const render = (step: Step, p: Progress) =>
   renderToString(
-    createElement(QuizFlow, { courseId: "solana", step, progress: p, onProgress: () => {}, onFinish: () => {} }),
+    createElement(QuizFlow, {
+      courseId: "solana",
+      step,
+      progress: p,
+      onProgress: () => {},
+      onFinish: () => {},
+      inKonspekt: false,
+    }),
   );
 
 describe("quiz-data", () => {

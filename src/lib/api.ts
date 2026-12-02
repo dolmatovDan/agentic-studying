@@ -30,6 +30,8 @@ export type CourseDetailResponse = {
   progress: Progress;
   /** Ключи сгенерированных шагов: `<подтема>/<NN>`. */
   generated: string[];
+  /** Ключи шагов, у которых есть раздел в `konspekt.md`. */
+  konspekt: string[];
 };
 
 export type StepResponse = Step;
@@ -86,7 +88,7 @@ export type LearnerQuestionInput = { step: string; slide?: number; text: string 
    Агент (Claude Agent SDK): генерация уроков и разбор ответов из плеера.
    ================================================================ */
 
-export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review" | "ask";
+export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review" | "ask" | "notes";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -95,7 +97,9 @@ export type AgentJobRequest =
   | { kind: "add-goal"; course: string; goal: string }
   | { kind: "review"; course: string }
   /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
-  | { kind: "ask"; course: string; step: string; slide?: number; text: string };
+  | { kind: "ask"; course: string; step: string; slide?: number; text: string }
+  /** Раздел конспекта по шагу: агент пишет текст, сервер вставляет его в `<курс>/konspekt.md`. */
+  | { kind: "notes"; course: string; step: string };
 
 export type AgentEvent = {
   at: string;

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
@@ -19,6 +19,7 @@ import type {
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { AgentJobRequestBody, JobConflict, type JobManager } from "./agent/jobs.ts";
+import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
   applyLearnerQuestion,
@@ -116,6 +117,9 @@ export function createApp({ learningDir, staticDir, agent }: AppOptions) {
       course: course.data,
       progress: progress.ok ? progress.data : emptyProgress(p.id),
       generated: generatedSteps(dir, course.data),
+      konspekt: existsSync(join(dir, KONSPEKT_FILE))
+        ? konspektSteps(readFileSync(join(dir, KONSPEKT_FILE), "utf8"))
+        : [],
     });
   });
 
@@ -243,6 +247,32 @@ export function createApp({ learningDir, staticDir, agent }: AppOptions) {
       return fail(c, 404, { error: `курс «${body.course}» не найден` });
     }
     try {
+      if (body.kind === "notes") {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const [subtopic = "", stepId = ""] = body.step.split("/");
+        const course = await loadCourse(body.course);
+        const step = await loadStep(body.course, subtopic, stepId);
+        const file = join(courseDir(body.course), KONSPEKT_FILE);
+        const read = () => (existsSync(file) ? readFileSync(file, "utf8") : undefined);
+        const titles = new Map(course.subtopics.flatMap((s) => s.steps.map((st) => [`${s.id}/${st.id}`, st.title])));
+        const prompt = buildNotesPrompt({
+          course,
+          step,
+          stepFile: join(courseDir(body.course), subtopic, `${stepId}.json`),
+          konspektFile: file,
+          written: konspektSteps(read() ?? "")
+            .filter((k) => k !== body.step)
+            .map((k) => titles.get(k) ?? k),
+        });
+        const after = async ({ result }: { result: string }) => {
+          const section = result.trim();
+          if (!section) throw new Error("агент вернул пустой раздел");
+          const today = new Date().toISOString().slice(0, 10);
+          await writeFile(file, upsertKonspekt(read(), course, body.step, section, today));
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt, after }), 202);
+      }
       if (body.kind !== "ask") return c.json<AgentJob>(jobs.start(body), 202);
 
       // Вопрос по слайду: записать вопрос → агент отвечает → ответ в тот же вопрос.

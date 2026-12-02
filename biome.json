@@ -6,7 +6,16 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!dist", "!schema/*.schema.json", "!design", "!package-lock.json", "!**/*.md", "!examples"]
+    "includes": [
+      "**",
+      "!dist",
+      "!schema/*.schema.json",
+      "!design",
+      "!package-lock.json",
+      "!**/*.md",
+      "!examples",
+      "!.claude"
+    ]
   },
   "formatter": {
     "enabled": true,

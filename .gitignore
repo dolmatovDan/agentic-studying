@@ -3,3 +3,6 @@ dist/
 .DS_Store
 .env
 .agent-home/
+
+# worktree-и субагентов Claude Code
+.claude/worktrees/
