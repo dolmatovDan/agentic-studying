@@ -1,4 +1,9 @@
-import type { Progress, Step } from "../../../schema/index.ts";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { Attempt, Progress, Question, Step } from "../../../schema/index.ts";
+import { api } from "../../lib/api.ts";
+import { cn } from "../../lib/utils.ts";
+import { Markdown } from "../content/Markdown.tsx";
+import { hasAttempts, lastAttempts, plural, type ReviewedQuestion, summarize } from "./quiz-data.ts";
 
 export type QuizFlowProps = {
   courseId: string;
@@ -10,15 +15,575 @@ export type QuizFlowProps = {
   onFinish: () => void;
 };
 
+type Confidence = Attempt["confidence"];
+type Draft = { answer?: number | string; confidence?: Confidence };
+
+const CONFIDENCE: [Confidence, string][] = [
+  ["sure", "Уверен"],
+  ["unsure", "Не уверен"],
+  ["guess", "Угадал"],
+];
+const KEYS = "ABCDEF";
+
 /**
- * ЗАГЛУШКА. Владелец — агент «quiz»: квиз шага (ответы + уверенность) → сдача →
- * экран разбора (verdict, эталон, rubric, вопрос по шагу). Свои кнопки «Проверить»
- * и «Дальше» — внутри компонента. Сигнатуру не менять: её использует плеер.
+ * Квиз шага (ответы + уверенность) → сдача → разбор (verdict, эталон, rubric, вопрос по шагу).
+ * Если шаг уже сдавали, сразу показывается разбор последней попытки.
  */
-export function QuizFlow({ step }: QuizFlowProps) {
+export function QuizFlow(props: QuizFlowProps) {
+  // Новый шаг — новое состояние квиза.
+  return <QuizFlowInner key={`${props.courseId}/${props.step.subtopic}/${props.step.id}`} {...props} />;
+}
+
+function QuizFlowInner({ courseId, step, progress, onProgress, onFinish }: QuizFlowProps) {
+  const [current, setCurrent] = useState(progress);
+  useEffect(() => setCurrent(progress), [progress]);
+  const [mode, setMode] = useState<"quiz" | "review">(() => (hasAttempts(progress, step) ? "review" : "quiz"));
+  const top = useRef<HTMLElement>(null);
+
+  const apply = (p: Progress) => {
+    setCurrent(p);
+    onProgress(p);
+  };
+  const switchTo = (m: "quiz" | "review") => {
+    setMode(m);
+    top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+
   return (
-    <section className="rounded-xl bg-surface p-10 shadow-studio">
-      <h1 className="text-[1.9rem] font-[650]">Квиз · {step.quiz.length} вопроса</h1>
+    <section
+      ref={top}
+      className="relative min-h-[460px] animate-in rounded-xl bg-surface px-12 py-10 shadow-studio duration-300 fade-in slide-in-from-bottom-2"
+    >
+      {mode === "quiz" ? (
+        <QuizScreen
+          courseId={courseId}
+          step={step}
+          canCancel={hasAttempts(current, step)}
+          onCancel={() => switchTo("review")}
+          onSubmitted={(p) => {
+            apply(p);
+            switchTo("review");
+          }}
+        />
+      ) : (
+        <ReviewScreen
+          courseId={courseId}
+          step={step}
+          progress={current}
+          onProgress={apply}
+          onRetake={() => switchTo("quiz")}
+          onFinish={onFinish}
+        />
+      )}
     </section>
   );
+}
+
+/* ================================================================
+   Квиз
+   ================================================================ */
+
+function QuizScreen({
+  courseId,
+  step,
+  canCancel,
+  onCancel,
+  onSubmitted,
+}: {
+  courseId: string;
+  step: Step;
+  canCancel: boolean;
+  onCancel: () => void;
+  onSubmitted: (p: Progress) => void;
+}) {
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const set = (id: string, patch: Draft) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...patch } }));
+  const answered = (q: Question) => {
+    const a = drafts[q.id]?.answer;
+    return q.type === "mcq" ? typeof a === "number" : typeof a === "string" && a.trim() !== "";
+  };
+  const ready = step.quiz.every((q) => answered(q) && drafts[q.id]?.confidence);
+
+  const submit = async () => {
+    setSending(true);
+    setError(undefined);
+    try {
+      const answers = step.quiz.map((q) => {
+        const d = drafts[q.id] ?? {};
+        return { question: q.id, answer: d.answer ?? "", confidence: d.confidence ?? "guess" };
+      });
+      onSubmitted(await api.submitQuiz(courseId, step.subtopic, step.id, { answers }));
+    } catch (e) {
+      setError((e as Error).message);
+      setSending(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <Kicker>Квиз · шаг {Number(step.id)}</Kicker>
+        <span className="rounded-full bg-accent-soft px-[9px] py-0.5 text-xs font-semibold text-accent">
+          {plural(step.quiz.length, ["вопрос", "вопроса", "вопросов"])}
+        </span>
+      </div>
+      <Title>Проверим понимание</Title>
+
+      {step.quiz.map((q, qi) => {
+        const d = drafts[q.id] ?? {};
+        return (
+          <QuestionBlock key={q.id}>
+            <div className="mb-2 flex flex-wrap gap-2">
+              <Tag>{q.type === "mcq" ? "Выбор" : "Своими словами"}</Tag>
+              {q.origin && <Tag className="bg-warn-soft text-warn">{`↺ ${q.origin.label}`}</Tag>}
+            </div>
+            <Prompt n={qi + 1}>{q.prompt}</Prompt>
+            {q.type === "mcq" ? (
+              <div className="grid gap-2.5">
+                {q.options.map((o, i) => (
+                  <Option
+                    key={o}
+                    letter={KEYS[i] ?? String(i + 1)}
+                    state={d.answer === i ? "sel" : undefined}
+                    onClick={() => set(q.id, { answer: i })}
+                  >
+                    {o}
+                  </Option>
+                ))}
+              </div>
+            ) : (
+              <textarea
+                className={textareaClass}
+                placeholder="Объясни своими словами…"
+                aria-label={`Ответ на вопрос ${qi + 1}`}
+                value={typeof d.answer === "string" ? d.answer : ""}
+                onChange={(e) => set(q.id, { answer: e.target.value })}
+              />
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+              Уверенность:
+              {CONFIDENCE.map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-pressed={d.confidence === k}
+                  onClick={() => set(q.id, { confidence: k })}
+                  className={cn(
+                    "cursor-pointer rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-text transition-colors hover:border-muted",
+                    d.confidence === k && "border-text bg-text text-surface hover:border-text",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </QuestionBlock>
+        );
+      })}
+
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <Actions>
+        <span className="mr-auto text-sm text-muted">
+          {ready ? "Готово — можно проверять." : "Ответь на все вопросы и отметь, насколько уверен в каждом ответе."}
+        </span>
+        {canCancel && (
+          <SecondaryButton onClick={onCancel} disabled={sending}>
+            К разбору
+          </SecondaryButton>
+        )}
+        <PrimaryButton onClick={submit} disabled={!ready || sending}>
+          {sending ? "Проверяем…" : "Проверить"}
+        </PrimaryButton>
+      </Actions>
+    </>
+  );
+}
+
+/* ================================================================
+   Разбор
+   ================================================================ */
+
+function ReviewScreen({
+  courseId,
+  step,
+  progress,
+  onProgress,
+  onRetake,
+  onFinish,
+}: {
+  courseId: string;
+  step: Step;
+  progress: Progress;
+  onProgress: (p: Progress) => void;
+  onRetake: () => void;
+  onFinish: () => void;
+}) {
+  const items = lastAttempts(progress, step);
+  const s = summarize(items);
+
+  return (
+    <>
+      <Kicker>Разбор · шаг {Number(step.id)}</Kicker>
+      <Title>Как прошло</Title>
+      <div className="mt-1.5 mb-5 grid grid-cols-3 gap-3">
+        <Stat value={`${s.mcqOk} / ${s.mcqTotal}`} label="тестовых вопросов верно" />
+        <Stat value={String(s.pending)} label="открытых ждут сверки — сверь с эталоном" />
+        <Stat value={String(s.sureWrong)} label="«уверен, но ошибся» → в повторение первым делом" />
+      </div>
+
+      {items.map((item, qi) => (
+        <QuestionBlock key={item.question.id}>
+          {item.question.origin && (
+            <div className="mb-2 flex gap-2">
+              <Tag className="bg-warn-soft text-warn">{`↺ ${item.question.origin.label}`}</Tag>
+            </div>
+          )}
+          <Prompt n={qi + 1}>{item.question.prompt}</Prompt>
+          {item.question.type === "mcq" ? (
+            <McqReview item={item} question={item.question} />
+          ) : (
+            <OpenReview courseId={courseId} item={item} question={item.question} onProgress={onProgress} />
+          )}
+        </QuestionBlock>
+      ))}
+
+      <AskQuestion courseId={courseId} step={step} onProgress={onProgress} />
+
+      <Actions>
+        <SecondaryButton onClick={onRetake}>Пройти квиз заново</SecondaryButton>
+        <PrimaryButton onClick={onFinish}>Дальше →</PrimaryButton>
+      </Actions>
+    </>
+  );
+}
+
+function McqReview({ item, question }: { item: ReviewedQuestion; question: Extract<Question, { type: "mcq" }> }) {
+  const a = item.attempt;
+  if (!a) return <Verdict kind="pend">Нет ответа в последней попытке</Verdict>;
+  const ok = a.result === "correct";
+  return (
+    <>
+      <Verdict kind={ok ? "ok" : "bad"}>
+        {ok ? "✓ Верно" : "✗ Неверно"}
+        {!ok && a.confidence === "sure" && <span className="font-normal text-muted">· ты был уверен</span>}
+        {ok && a.confidence === "guess" && <span className="font-normal text-muted">· угадал — стоит повторить</span>}
+      </Verdict>
+      <div className="grid gap-2.5">
+        {question.options.map((o, i) => (
+          <Option
+            key={o}
+            letter={KEYS[i] ?? String(i + 1)}
+            state={i === question.answer ? "right" : i === a.answer ? "wrong" : undefined}
+          >
+            {o}
+          </Option>
+        ))}
+      </div>
+      <Ref kind="explain">
+        <Markdown>{question.explain}</Markdown>
+      </Ref>
+    </>
+  );
+}
+
+const VERDICT = {
+  correct: ["ok", "✓ Верно · проверено в /review"],
+  partial: ["pend", "◐ Частично · проверено в /review"],
+  wrong: ["bad", "✗ Неверно · проверено в /review"],
+} as const;
+
+function OpenReview({
+  courseId,
+  item,
+  question,
+  onProgress,
+}: {
+  courseId: string;
+  item: ReviewedQuestion;
+  question: Extract<Question, { type: "open" }>;
+  onProgress: (p: Progress) => void;
+}) {
+  const a = item.attempt;
+  const saved = a?.selfRubric ?? [];
+  const [ticks, setTicks] = useState(saved);
+  const [error, setError] = useState<string>();
+  const seq = useRef(0);
+
+  const toggle = async (i: number) => {
+    if (!a) return;
+    const next = ticks.includes(i) ? ticks.filter((t) => t !== i) : [...ticks, i].sort((x, y) => x - y);
+    setTicks(next);
+    setError(undefined);
+    const my = ++seq.current;
+    try {
+      const p = await api.setSelfRubric(courseId, item.index, { selfRubric: next });
+      if (my === seq.current) onProgress(p);
+    } catch (e) {
+      if (my === seq.current) {
+        setTicks(saved);
+        setError((e as Error).message);
+      }
+    }
+  };
+
+  const review = a?.review;
+  return (
+    <>
+      {review ? (
+        <Verdict kind={VERDICT[review.verdict][0]}>{VERDICT[review.verdict][1]}</Verdict>
+      ) : (
+        <Verdict kind="pend">● Ждёт проверки в /review — пока сверь сам</Verdict>
+      )}
+      <div className="py-2 text-[15px] text-muted">
+        <b className="text-text">Твой ответ:</b>{" "}
+        {typeof a?.answer === "string" && a.answer ? (
+          <span className="whitespace-pre-wrap">{a.answer}</span>
+        ) : (
+          <i>пусто</i>
+        )}
+      </div>
+      {review && (
+        <Ref kind="explain">
+          <Markdown>{review.feedback}</Markdown>
+        </Ref>
+      )}
+      <Ref kind="ok">
+        <b>Эталон:</b>
+        <Markdown>{question.reference}</Markdown>
+      </Ref>
+      <ul className="mt-2 grid list-none gap-1.5 pl-0 text-[14.5px]">
+        {question.rubric.map((r, i) => (
+          <li key={r}>
+            <label className="flex cursor-pointer items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-[5px] accent-ok"
+                checked={ticks.includes(i)}
+                disabled={!a}
+                onChange={() => toggle(i)}
+              />
+              {r}
+            </label>
+          </li>
+        ))}
+      </ul>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </>
+  );
+}
+
+function AskQuestion({
+  courseId,
+  step,
+  onProgress,
+}: {
+  courseId: string;
+  step: Step;
+  onProgress: (p: Progress) => void;
+}) {
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "saved">("idle");
+  const [error, setError] = useState<string>();
+
+  const send = async () => {
+    setState("sending");
+    setError(undefined);
+    try {
+      onProgress(await api.askQuestion(courseId, { step: `${step.subtopic}/${step.id}`, text: text.trim() }));
+      setText("");
+      setState("saved");
+    } catch (e) {
+      setError((e as Error).message);
+      setState("idle");
+    }
+  };
+
+  return (
+    <div className="mt-[26px] border-t border-line pt-5">
+      <h3 className="mb-1 text-[1.05em] font-semibold">Остались вопросы по шагу?</h3>
+      <p className="mb-2.5 text-[15px] text-muted">
+        Вопрос сохранится в урок, Claude ответит на него при следующем запуске /review.
+      </p>
+      <textarea
+        className={cn(textareaClass, "min-h-[70px]")}
+        placeholder="Например: чем Token-2022 отличается от Token?"
+        aria-label="Вопрос по шагу"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (state === "saved") setState("idle");
+        }}
+      />
+      <div className="mt-2 flex items-center justify-end gap-3">
+        {state === "saved" && <span className="text-sm text-ok">✓ Сохранено</span>}
+        <SecondaryButton onClick={send} disabled={!text.trim() || state === "sending"}>
+          {state === "sending" ? "Сохраняем…" : "Сохранить вопрос"}
+        </SecondaryButton>
+      </div>
+      {error && <ErrorNote>{error}</ErrorNote>}
+    </div>
+  );
+}
+
+/* ================================================================
+   Мелкие элементы (стили из design/prototype.html)
+   ================================================================ */
+
+const textareaClass =
+  "block min-h-24 w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-3 text-[15px] text-text placeholder:text-muted/70 focus:border-accent focus:outline-none";
+
+function Kicker({ children }: { children: ReactNode }) {
+  return <div className="mb-2.5 text-xs font-semibold tracking-[.08em] text-accent uppercase">{children}</div>;
+}
+
+function Title({ children }: { children: ReactNode }) {
+  return <h1 className="mb-[22px] text-[1.9rem] leading-[1.15] font-[650] tracking-[-0.01em]">{children}</h1>;
+}
+
+function Tag({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "rounded bg-surface-2 px-2 py-0.5 text-[11px] font-bold tracking-[.06em] text-muted uppercase",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+function QuestionBlock({ children }: { children: ReactNode }) {
+  return <div className="border-t border-line pt-[22px] pb-1.5 first-of-type:border-t-0">{children}</div>;
+}
+
+function Prompt({ n, children }: { n: number; children: string }) {
+  return (
+    <div className="mb-3 flex gap-[0.35em] text-[1.08em] leading-[1.45] font-semibold">
+      <span>{n}.</span>
+      <Markdown className="min-w-0 flex-1 [&_p]:m-0">{children}</Markdown>
+    </div>
+  );
+}
+
+function Option({
+  letter,
+  state,
+  onClick,
+  children,
+}: {
+  letter: string;
+  state?: "sel" | "right" | "wrong";
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  const className = cn(
+    "flex w-full items-center gap-3 rounded-[10px] border-[1.5px] border-line bg-surface px-4 py-3 text-left transition-colors",
+    onClick && "cursor-pointer hover:border-accent",
+    state === "sel" && "border-accent bg-accent-soft",
+    state === "right" && "border-ok bg-ok-soft",
+    state === "wrong" && "border-bad bg-bad-soft",
+  );
+  const key = (
+    <span
+      className={cn(
+        "grid size-6 flex-none place-items-center rounded-md bg-surface-2 text-xs font-bold text-muted",
+        state === "sel" && "bg-accent text-white",
+        state === "right" && "bg-ok text-bg",
+        state === "wrong" && "bg-bad text-bg",
+      )}
+    >
+      {letter}
+    </span>
+  );
+  if (!onClick) {
+    return (
+      <div className={className} data-state={state}>
+        {key}
+        {children}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={className} aria-pressed={state === "sel"} onClick={onClick}>
+      {key}
+      {children}
+    </button>
+  );
+}
+
+function Verdict({ kind, children }: { kind: "ok" | "bad" | "pend"; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "mt-2.5 mb-2 flex items-center gap-2.5 text-[15px] font-semibold",
+        kind === "ok" && "text-ok",
+        kind === "bad" && "text-bad",
+        kind === "pend" && "text-warn",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Ref({ kind, children }: { kind: "ok" | "explain"; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "mt-2 rounded-r-lg border-l-[3px] px-3.5 py-2.5 text-[15px] [&_p]:m-0",
+        kind === "ok" ? "border-ok bg-ok-soft" : "border-accent bg-accent-soft",
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return (
+    <div className="rounded-xl bg-surface-2 px-4 py-3.5">
+      <b className="block text-[1.6em] leading-[1.2] font-semibold">{value}</b>
+      <span className="block text-[13px] leading-snug text-muted">{label}</span>
+    </div>
+  );
+}
+
+function Actions({ children }: { children: ReactNode }) {
+  return <div className="mt-8 flex flex-wrap items-center justify-end gap-3">{children}</div>;
+}
+
+type ButtonProps = { onClick: () => void; disabled?: boolean; children: ReactNode };
+
+function PrimaryButton({ onClick, disabled, children }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="h-10 cursor-pointer rounded-lg bg-accent px-6 text-[15px] font-semibold text-white transition-colors hover:bg-accent/90 disabled:cursor-not-allowed disabled:opacity-45"
+    >
+      {children}
+    </button>
+  );
+}
+
+function SecondaryButton({ onClick, disabled, children }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="h-10 cursor-pointer rounded-lg border border-line bg-surface px-5 text-[15px] font-medium transition-colors hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45"
+    >
+      {children}
+    </button>
+  );
+}
+
+function ErrorNote({ children }: { children: ReactNode }) {
+  return <div className="mt-3 rounded-lg bg-bad-soft px-3.5 py-2.5 text-sm text-bad">{children}</div>;
 }
