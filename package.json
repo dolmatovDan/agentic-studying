@@ -11,7 +11,8 @@
     "format": "biome check --write .",
     "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
     "validate": "tsx scripts/validate.ts",
-    "schema:export": "tsx scripts/export-schema.ts"
+    "schema:export": "tsx scripts/export-schema.ts",
+    "lesson:context": "tsx scripts/lesson-context.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
