@@ -63,7 +63,6 @@ function Demo() {
             kicker: "Фолбэк",
             title: "Сломанная диаграмма",
             mermaid: "flowchart LR\n  A --> (",
-            narration: "-",
             sources: [{ kind: "code", label: "lib.rs", path: "programs/counter/src/lib.rs", lines: [9, 12] }],
           }}
           onPretestChoice={() => {}}

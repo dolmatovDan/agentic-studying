@@ -38,7 +38,7 @@ const step = Step.parse({
   title: "Коммиты",
   goal: "g",
   estMinutes: 15,
-  slides: [{ id: "s1", kind: "text", title: "t", body: "b", narration: "n" }],
+  slides: [{ id: "s1", kind: "text", title: "t", body: "b" }],
   quiz: [
     { id: "q1", type: "mcq", prompt: "Что такое коммит?", options: ["a", "b"], answer: 0, explain: "e" },
     { id: "q2", type: "open", prompt: "Зачем нужен индекс?", reference: "r", rubric: ["x"] },

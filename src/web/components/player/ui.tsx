@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils.ts";
 
-/** Маленькая кнопка с рамкой (☰, скорость озвучки) — `.icon-btn` из прототипа. */
+/** Маленькая кнопка с рамкой (☰, «Спросить») — `.icon-btn` из прототипа. */
 export function IconButton({ className, ...props }: ComponentProps<"button">) {
   return (
     <button

@@ -44,8 +44,7 @@
                 "type": "string"
               },
               "narration": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "sources": {
                 "default": [],
@@ -159,7 +158,6 @@
             "required": [
               "id",
               "title",
-              "narration",
               "kind",
               "options",
               "answer"
@@ -179,8 +177,7 @@
                 "type": "string"
               },
               "narration": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "sources": {
                 "default": [],
@@ -309,7 +306,6 @@
             "required": [
               "id",
               "title",
-              "narration",
               "kind",
               "body"
             ]
@@ -328,8 +324,7 @@
                 "type": "string"
               },
               "narration": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "sources": {
                 "default": [],
@@ -434,7 +429,6 @@
             "required": [
               "id",
               "title",
-              "narration",
               "kind",
               "mermaid"
             ]
@@ -453,8 +447,7 @@
                 "type": "string"
               },
               "narration": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "sources": {
                 "default": [],
@@ -600,7 +593,6 @@
             "required": [
               "id",
               "title",
-              "narration",
               "kind",
               "lang",
               "code"
@@ -620,8 +612,7 @@
                 "type": "string"
               },
               "narration": {
-                "type": "string",
-                "minLength": 1
+                "type": "string"
               },
               "sources": {
                 "default": [],
@@ -804,7 +795,6 @@
             "required": [
               "id",
               "title",
-              "narration",
               "kind",
               "tex"
             ]
