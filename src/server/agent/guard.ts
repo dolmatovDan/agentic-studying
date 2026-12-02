@@ -9,7 +9,7 @@
  *   и npm-скрипты приложения (validate, lesson:context, review:*).
  */
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { isAbsolute, resolve, sep } from "node:path";
 
 export type GuardConfig = {
   /** Рабочая папка агента: относительно неё разрешаются относительные пути. */
