@@ -10,7 +10,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import type { AgentEvent, AgentJob, AgentJobRequest, AgentUsageRecord } from "../../lib/api.ts";
-import { Slug, StepKey } from "../../schema/index.ts";
+import { LectureKey, Slug, StepKey } from "../../schema/index.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
 
@@ -31,6 +31,8 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     text: Text(2000),
   }),
   z.strictObject({ kind: z.literal("notes"), course: Slug, step: StepKey }),
+  z.strictObject({ kind: z.literal("lecture-cards"), lecture: LectureKey }),
+  z.strictObject({ kind: z.literal("check"), card: z.string().min(3).max(300), answer: Text(4000) }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -61,6 +63,11 @@ export function describe(req: AgentJobRequest): {
     case "notes":
       // Промпт собирает app.ts (notes.ts), ответ агента сервер вставляет в konspekt.md.
       return { title: "Конспект шага", prompt: req.step, effort: "medium", mode: "answer" };
+    case "lecture-cards":
+      // Промпт и запись колоды — в app.ts (lectures.ts).
+      return { title: `Вопросы по лекции ${req.lecture}`, prompt: req.lecture, effort: "medium", mode: "answer" };
+    case "check":
+      return { title: "Проверка ответа", prompt: req.answer, effort: "low", mode: "answer" };
     case "next-step":
       return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high", mode: "skill" };
     case "add-goal":
@@ -121,6 +128,7 @@ export class JobManager {
   private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
     if (j.kind === "new-course") return "#new-course";
     if (j.kind === "ask" || j.kind === "notes") return `#${j.kind}:${j.course}`;
+    if (j.kind === "lecture-cards" || j.kind === "check") return `#${j.kind}`;
     return j.course ?? "";
   }
 
@@ -137,9 +145,7 @@ export class JobManager {
     req: AgentJobRequest,
     opts: { prompt?: string; question?: number; after?: (r: RunResult) => Promise<void> } = {},
   ): AgentJob {
-    const busy = this.running(
-      this.lockKey({ kind: req.kind, course: req.kind === "new-course" ? undefined : req.course }),
-    );
+    const busy = this.running(this.lockKey({ kind: req.kind, course: "course" in req ? req.course : undefined }));
     if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
 
     const d = describe(req);
@@ -148,7 +154,7 @@ export class JobManager {
     const job: AgentJob = {
       id: randomUUID(),
       kind: req.kind,
-      course: req.kind === "new-course" ? undefined : req.course,
+      course: "course" in req ? req.course : undefined,
       title,
       status: "running",
       startedAt: this.now(),
@@ -207,9 +213,7 @@ export class JobManager {
 
   /** Какая задача мешает запустить эту (или undefined). */
   busy(req: AgentJobRequest): AgentJob | undefined {
-    const j = this.running(
-      this.lockKey({ kind: req.kind, course: req.kind === "new-course" ? undefined : req.course }),
-    );
+    const j = this.running(this.lockKey({ kind: req.kind, course: "course" in req ? req.course : undefined }));
     return j && this.snapshot(j);
   }
 

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -14,14 +14,27 @@ import type {
   CourseListResponse,
   CourseSummary,
   DeleteCourseResponse,
+  LecturesResponse,
+  ReviewAnswerResponse,
+  ReviewCard,
+  ReviewSessionResponse,
   StatsResponse,
   StepResponse,
 } from "../lib/api.ts";
-import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
+import { buildCheckPrompt } from "./agent/check.ts";
 import { AgentJobRequestBody, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
+import {
+  buildLectureCardsPrompt,
+  deckFile,
+  type LectureInfo,
+  listLectures,
+  parseLectureCards,
+  readDecks,
+} from "./lectures.ts";
 import {
   applyLearnerQuestion,
   applyQuizSubmission,
@@ -29,12 +42,30 @@ import {
   applyStepPatch,
   attemptStepKey,
   LearnerQuestionBody,
+  localDate,
   ProgressError,
   QuizSubmissionBody,
   SelfRubricPatchBody,
   StepProgressPatchBody,
 } from "./progress.ts";
-import { InvalidProgressError, updateProgress } from "./progress-store.ts";
+import {
+  InvalidProgressError,
+  readLectureProgress,
+  updateLectureProgress,
+  updateProgress,
+  writeAtomic,
+} from "./progress-store.ts";
+import {
+  applyCourseReview,
+  applyLectureReview,
+  compareDue,
+  courseDue,
+  type DueEntry,
+  daysUntil,
+  gradeAnswer,
+  lectureDue,
+  SESSION_LIMIT,
+} from "./repetition.ts";
 import { loadStats } from "./stats.ts";
 
 export type AppOptions = {
@@ -46,9 +77,16 @@ export type AppOptions = {
   agent?: { jobs?: JobManager; status: AgentStatusResponse };
   /** JSONL с расходом агента (его пишет JobManager) — для статистики. */
   usageFile?: string;
+  /** Конспекты лекций (только чтение). По умолчанию — `<LEARNING_DIR>/../lectures`. */
+  lecturesDir?: string;
 };
 
 const CourseParams = z.object({ id: Slug });
+const ReviewAnswerBody = z.strictObject({
+  card: z.string().min(3).max(300),
+  answer: z.union([z.number().int().min(0), z.string().trim().min(1).max(4000)]),
+  grade: Grade.optional(),
+});
 const StepParams = z.object({ id: Slug, subtopic: Slug, step: StepId });
 const AttemptParams = z.object({ id: Slug, index: z.coerce.number().int().min(0) });
 
@@ -79,14 +117,15 @@ async function parseBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.
 /** Ошибки чтения файлов урока — как HTTP-ответы. */
 class HttpFail extends Error {
   constructor(
-    readonly status: 404 | 422,
+    readonly status: 400 | 404 | 422,
     readonly body: ApiError,
   ) {
     super(body.error);
   }
 }
 
-export function createApp({ learningDir, staticDir, agent, usageFile }: AppOptions) {
+export function createApp({ learningDir, staticDir, agent, usageFile, lecturesDir: lecturesOpt }: AppOptions) {
+  const lecturesDir = lecturesOpt ?? join(learningDir, "..", "lectures");
   const app = new Hono();
   const api = new Hono();
 
@@ -154,6 +193,160 @@ export function createApp({ learningDir, staticDir, agent, usageFile }: AppOptio
   });
 
   api.get("/stats", async (c) => c.json<StatsResponse>(await loadStats(learningDir, usageFile, new Date())));
+
+  /* ---------------- Повторение: курсы + лекции ---------------- */
+
+  function findLecture(key: string): LectureInfo {
+    const [course, stem] = key.split("/");
+    const l = listLectures(lecturesDir)
+      .find((c) => c.id === course)
+      ?.lectures.find((x) => x.stem === stem);
+    if (!l) throw new HttpFail(404, { error: `конспект ${key} не найден в lectures/` });
+    return l;
+  }
+
+  type LoadedCard = Pick<ReviewCard, "id" | "source" | "question">;
+
+  /** Карточка по id: вопрос из шага курса или из колоды лекции. */
+  async function loadCard(id: string, cache = new Map<string, unknown>()): Promise<LoadedCard> {
+    const once = async <T>(k: string, f: () => Promise<T>): Promise<T> => {
+      if (!cache.has(k)) cache.set(k, await f());
+      return cache.get(k) as T;
+    };
+    const m = id.match(/^c:([a-z0-9-]+):([a-z0-9-]+)\/(\d{2})\/([a-z0-9-]+)$/);
+    if (m) {
+      const [, courseId = "", sub = "", stepId = "", qid = ""] = m;
+      const course = await once(`course:${courseId}`, () => loadCourse(courseId));
+      const step = await once(`step:${courseId}/${sub}/${stepId}`, () => loadStep(courseId, sub, stepId));
+      const question = step.quiz.find((q) => q.id === qid);
+      if (!question) throw new HttpFail(404, { error: `вопроса ${id} нет в шаге` });
+      return {
+        id,
+        question,
+        source: {
+          kind: "course",
+          course: courseId,
+          courseTitle: course.title,
+          stepTitle: step.title,
+          href: `#/courses/${courseId}/steps/${sub}/${stepId}`,
+        },
+      };
+    }
+    const l = id.match(/^l:([a-z0-9-]+)\/(\d{2}(?:\.\d+)?-[a-z0-9-]+)\/([a-z0-9-]+)$/);
+    if (l) {
+      const [, course = "", stem = "", qid = ""] = l;
+      const deck = await once(`deck:${course}/${stem}`, async () => {
+        const res = await readJson(deckFile(learningDir, course, stem), LectureDeck, `${course}/${stem}`);
+        if (!res.ok) throw new HttpFail(404, { error: `колоды ${course}/${stem} нет` });
+        return res.data;
+      });
+      const question = deck.questions.find((q) => q.id === qid);
+      if (!question) throw new HttpFail(404, { error: `вопроса ${id} нет в колоде` });
+      return {
+        id,
+        question,
+        source: {
+          kind: "lecture",
+          course,
+          lectureTitle: deck.title,
+          path: join(lecturesDir, course, `${stem}.md`),
+          section: deck.sections[qid],
+        },
+      };
+    }
+    throw new HttpFail(400, { error: `непонятный id карточки: ${id}` });
+  }
+
+  api.get("/review", async (c) => {
+    const now = new Date();
+    const today = localDate(now);
+    const entries: DueEntry[] = [];
+    for (const id of listCourseIds(learningDir)) {
+      const res = await readJson(join(courseDir(id), "progress.json"), Progress, "progress.json");
+      if (res.ok) entries.push(...courseDue(id, res.data, today));
+    }
+    const lectureEntries = lectureDue(await readLectureProgress(learningDir), await readDecks(learningDir), now);
+    entries.push(...lectureEntries);
+    entries.sort(compareDue);
+    const cache = new Map<string, unknown>();
+    const cards: ReviewCard[] = [];
+    for (const e of entries) {
+      if (cards.length >= SESSION_LIMIT) break;
+      const id = e.kind === "course" ? `c:${e.course}:${e.key}` : `l:${e.key}`;
+      try {
+        const card = await loadCard(id, cache);
+        cards.push({ ...card, reason: e.reason, due: e.due, isNew: e.isNew });
+      } catch {
+        // вопрос удалён из шага или колоды — пропускаем
+      }
+    }
+    return c.json<ReviewSessionResponse>({
+      cards,
+      total: entries.length,
+      courses: entries.length - lectureEntries.length,
+      lectures: lectureEntries.length,
+    });
+  });
+
+  api.post("/review/answer", async (c) => {
+    const body = await parseBody(c, ReviewAnswerBody);
+    if (body instanceof Response) return body;
+    try {
+      const card = await loadCard(body.card);
+      let result: Grade;
+      try {
+        result = gradeAnswer(card.question, body.answer, body.grade);
+      } catch (e) {
+        return fail(c, 422, { error: (e as Error).message });
+      }
+      const now = new Date();
+      const answer = typeof body.answer === "string" ? body.answer.trim() : body.answer;
+      let due: string;
+      if (card.source.kind === "course") {
+        const key = body.card.split(":")[2] as string;
+        const p = await updateProgress(courseDir(card.source.course), card.source.course, (pr) =>
+          applyCourseReview(pr, key, answer, result, now),
+        );
+        due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
+      } else {
+        const key = body.card.slice(2);
+        const p = await updateLectureProgress(learningDir, (pr) => applyLectureReview(pr, key, answer, result, now));
+        due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
+      }
+      return c.json<ReviewAnswerResponse>({ result, due, days: daysUntil(due, now) });
+    } catch (e) {
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
+      if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
+      throw e;
+    }
+  });
+
+  api.get("/lectures", async (c) => {
+    const decks = new Map((await readDecks(learningDir)).map((d) => [`${d.course}/${d.stem}`, d]));
+    return c.json<LecturesResponse>({
+      courses: listLectures(lecturesDir).map((lc) => ({
+        id: lc.id,
+        title: lc.title,
+        lectures: lc.lectures.map((l) => {
+          const key = `${l.course}/${l.stem}`;
+          const d = decks.get(key);
+          return {
+            key,
+            number: l.number,
+            title: l.title,
+            date: l.date,
+            status: l.status,
+            path: l.path,
+            deck: d && {
+              questions: d.questions.length,
+              generatedAt: d.generatedAt,
+              stale: l.modifiedAt > d.generatedAt,
+            },
+          };
+        }),
+      })),
+    });
+  });
 
   /* ---------------- Запись прогресса ---------------- */
 
@@ -249,10 +442,36 @@ export function createApp({ learningDir, staticDir, agent, usageFile }: AppOptio
     if (!jobs) return fail(c, 503, { error: agentStatus.reason ?? "агент не настроен" });
     const body = await parseBody(c, AgentJobRequestBody);
     if (body instanceof Response) return body;
-    if (body.kind !== "new-course" && !existsSync(join(courseDir(body.course), "course.json"))) {
+    if ("course" in body && !existsSync(join(courseDir(body.course), "course.json"))) {
       return fail(c, 404, { error: `курс «${body.course}» не найден` });
     }
     try {
+      if (body.kind === "lecture-cards") {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const lecture = findLecture(body.lecture);
+        const file = deckFile(learningDir, lecture.course, lecture.stem);
+        const old = await readJson(file, LectureDeck, body.lecture);
+        const prompt = buildLectureCardsPrompt(lecture, old.ok ? old.data : undefined);
+        const after = async ({ result }: { result: string }) => {
+          const deck = parseLectureCards(result, lecture, new Date());
+          await mkdir(dirname(file), { recursive: true });
+          await writeAtomic(file, `${JSON.stringify(deck, null, 2)}\n`);
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt, after }), 202);
+      }
+      if (body.kind === "check") {
+        const card = await loadCard(body.card);
+        if (card.question.type !== "open") return fail(c, 422, { error: "агент проверяет только открытые вопросы" });
+        const context =
+          card.source.kind === "course"
+            ? `курс «${card.source.courseTitle}», шаг «${card.source.stepTitle}»`
+            : `конспект лекции «${card.source.lectureTitle}» (${card.source.path})`;
+        return c.json<AgentJob>(
+          jobs.start(body, { prompt: buildCheckPrompt(card.question, body.answer, context) }),
+          202,
+        );
+      }
       if (body.kind === "notes") {
         const busy = jobs.busy(body);
         if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);

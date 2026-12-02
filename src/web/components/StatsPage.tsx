@@ -14,6 +14,8 @@ const KIND_LABEL: Record<AgentJobKind, string> = {
   review: "разбор ответов",
   ask: "вопрос по слайду",
   notes: "конспект шага",
+  "lecture-cards": "вопросы по лекции",
+  check: "проверка ответа",
 };
 
 const graded = (t: AnswerTally) => t.correct + t.partial + t.wrong;

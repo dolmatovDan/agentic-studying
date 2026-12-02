@@ -1,6 +1,6 @@
 /** Формы ответов HTTP API. Общие для сервера и фронтенда. */
 import type { z } from "zod";
-import type { Course, Progress, Step } from "../schema/index.ts";
+import type { Course, Grade, Progress, Question, Step } from "../schema/index.ts";
 
 export type CourseSummary = {
   id: string;
@@ -88,7 +88,15 @@ export type LearnerQuestionInput = { step: string; slide?: number; text: string 
    Агент (Claude Agent SDK): генерация уроков и разбор ответов из плеера.
    ================================================================ */
 
-export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review" | "ask" | "notes";
+export type AgentJobKind =
+  | "next-step"
+  | "new-course"
+  | "add-goal"
+  | "review"
+  | "ask"
+  | "notes"
+  | "lecture-cards"
+  | "check";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -99,7 +107,67 @@ export type AgentJobRequest =
   /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
   | { kind: "ask"; course: string; step: string; slide?: number; text: string }
   /** Раздел конспекта по шагу: агент пишет текст, сервер вставляет его в `<курс>/konspekt.md`. */
-  | { kind: "notes"; course: string; step: string };
+  | { kind: "notes"; course: string; step: string }
+  /** Вопросы по конспекту лекции `<курс-лекций>/<NN-slug>` → `_lectures/…json`. */
+  | { kind: "lecture-cards"; lecture: string }
+  /** Проверка открытого ответа в сессии повторения; результат — `ВЕРДИКТ: …` + разбор. */
+  | { kind: "check"; card: string; answer: string };
+
+/* ================================================================
+   Повторение: общая колода курсов и лекций
+   ================================================================ */
+
+export type ReviewCardSource =
+  | { kind: "course"; course: string; courseTitle: string; stepTitle: string; href: string }
+  | {
+      kind: "lecture";
+      course: string;
+      lectureTitle: string;
+      /** Абсолютный путь конспекта — для ссылки obsidian://open?path=… */
+      path: string;
+      section?: string;
+    };
+
+export type ReviewCard = {
+  /** `c:<курс>:<подтема>/<NN>/<id>` или `l:<курс-лекций>/<NN-slug>/<id>`. */
+  id: string;
+  source: ReviewCardSource;
+  question: Question;
+  /** sure_wrong | wrong | partial | scheduled | new */
+  reason: string;
+  due: string;
+  isNew: boolean;
+};
+
+/** `GET /api/review` */
+export type ReviewSessionResponse = {
+  cards: ReviewCard[];
+  /** Сколько всего ждёт сегодня (сессия ограничена). */
+  total: number;
+  courses: number;
+  lectures: number;
+};
+
+/** `POST /api/review/answer`. Для open нужна `grade`. */
+export type ReviewAnswerRequest = { card: string; answer: number | string; grade?: Grade };
+export type ReviewAnswerResponse = { result: Grade; due: string; days: number };
+
+/** `GET /api/lectures` */
+export type LecturesResponse = {
+  courses: {
+    id: string;
+    title: string;
+    lectures: {
+      key: string;
+      number: string;
+      title: string;
+      date?: string;
+      status?: string;
+      path: string;
+      deck?: { questions: number; generatedAt: string; stale: boolean };
+    }[];
+  }[];
+};
 
 export type AgentEvent = {
   at: string;

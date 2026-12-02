@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { api } from "@/lib/api.ts";
 import { notifyCoursesChanged } from "@/lib/courses-events.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
-import { courseHref } from "@/lib/use-hash-route.ts";
+import { useFetch } from "@/lib/use-fetch.ts";
+import { courseHref, reviewHref } from "@/lib/use-hash-route.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 
 /** Главная: новый курс по теме — план и первый шаг генерирует агент (/lesson). */
@@ -16,6 +18,7 @@ export function NewCourse() {
 
   return (
     <div className="max-w-[720px]">
+      <ReviewBanner />
       <h1 className="text-[1.9rem] leading-tight font-[650]">Что хочешь изучить?</h1>
       <p className="mt-2 text-muted">
         Агент составит план курса по конспектам из vault (или по коду) и сгенерирует первый шаг. Обычно это несколько
@@ -81,5 +84,27 @@ export function NewCourse() {
         </form>
       )}
     </div>
+  );
+}
+
+/** «Сегодня повторить: N» — вход в общую сессию повторения. */
+function ReviewBanner() {
+  const [state] = useFetch(api.review, []);
+  if (state.status !== "ok" || state.data.total === 0) return null;
+  const { total, courses, lectures } = state.data;
+  const parts = [courses && `из курсов ${courses}`, lectures && `по лекциям ${lectures}`].filter(Boolean).join(", ");
+  return (
+    <a
+      href={reviewHref()}
+      className="mb-8 flex items-center gap-4 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 hover:border-accent"
+    >
+      <div className="flex-1">
+        <div className="text-[15px] font-semibold">Сегодня повторить: {total}</div>
+        <div className="mt-0.5 text-sm text-muted">
+          {parts} · ~{Math.max(1, Math.round(total * 0.5))} мин
+        </div>
+      </div>
+      <span className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Начать</span>
+    </a>
   );
 }

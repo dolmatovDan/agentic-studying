@@ -3,16 +3,40 @@ import { Button } from "@/components/ui/button.tsx";
 import { api } from "@/lib/api.ts";
 import { onCoursesChanged } from "@/lib/courses-events.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
-import { courseHref, homeHref, statsHref } from "@/lib/use-hash-route.ts";
+import { courseHref, homeHref, lecturesHref, reviewHref, statsHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 
-export function CourseList({ activeId, statsActive }: { activeId: string | undefined; statsActive?: boolean }) {
+export type Section = "stats" | "review" | "lectures";
+
+export function CourseList({ activeId, section }: { activeId: string | undefined; section?: Section }) {
   const [state, reload] = useFetch(api.courses, []);
+  const [due, reloadDue] = useFetch(api.review, []);
   useEffect(() => onCoursesChanged(reload), [reload]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: счётчик обновляется при смене раздела
+  useEffect(() => reloadDue(), [section]);
+  const dueCount = due.status === "ok" ? due.data.total : 0;
+
+  const nav = (href: string, label: string, active: boolean, badge?: number) => (
+    <a
+      href={href}
+      className={cn(
+        "flex items-center rounded-lg px-2 py-1.5 text-sm font-medium text-muted hover:bg-surface-2 hover:text-text",
+        active && "bg-accent-soft text-text hover:bg-accent-soft",
+      )}
+    >
+      <span className="flex-1">{label}</span>
+      {badge ? <span className="rounded-full bg-accent px-2 text-xs text-white">{badge}</span> : null}
+    </a>
+  );
 
   return (
     <div>
+      <nav className="mb-5 grid gap-0.5 border-b border-line pb-4">
+        {nav(reviewHref(), "Повторение", section === "review", dueCount)}
+        {nav(lecturesHref(), "Лекции", section === "lectures")}
+        {nav(statsHref(), "Статистика", section === "stats")}
+      </nav>
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-[15px] font-semibold">Курсы</h3>
         <Button variant="ghost" size="xs" className="text-muted" onClick={reload}>
@@ -25,20 +49,9 @@ export function CourseList({ activeId, statsActive }: { activeId: string | undef
       {state.status === "ok" && (
         <>
           {state.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
-          <div className="mb-2 flex items-center gap-1">
-            <a href={homeHref()} className="flex-1 rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
-              + Новый курс
-            </a>
-            <a
-              href={statsHref()}
-              className={cn(
-                "rounded-lg p-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-text",
-                statsActive && "bg-accent-soft text-text hover:bg-accent-soft",
-              )}
-            >
-              Статистика
-            </a>
-          </div>
+          <a href={homeHref()} className="mb-2 block rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
+            + Новый курс
+          </a>
           <ul className="grid gap-1">
             {state.data.courses.map((c) => (
               <li key={c.id}>

@@ -7,7 +7,11 @@ import type {
   CourseListResponse,
   DeleteCourseResponse,
   LearnerQuestionInput,
+  LecturesResponse,
   QuizSubmission,
+  ReviewAnswerRequest,
+  ReviewAnswerResponse,
+  ReviewSessionResponse,
   SelfRubricPatch,
   StatsResponse,
   StepProgressPatch,
@@ -46,6 +50,10 @@ const c = (id: string) => `/courses/${encodeURIComponent(id)}`;
 export const api = {
   courses: () => get<CourseListResponse>("/courses"),
   course: (id: string) => get<CourseDetailResponse>(c(id)),
+  review: () => get<ReviewSessionResponse>("/review"),
+  answerReview: (body: ReviewAnswerRequest) =>
+    request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }),
+  lectures: () => get<LecturesResponse>("/lectures"),
   deleteCourse: (id: string) => request<DeleteCourseResponse>(c(id), { method: "DELETE" }),
   stats: () => get<StatsResponse>("/stats"),
   step: (id: string, subtopic: string, step: string) => get<StepResponse>(`${c(id)}/steps/${subtopic}/${step}`),
