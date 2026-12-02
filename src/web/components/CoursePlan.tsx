@@ -1,5 +1,6 @@
 import { api } from "@/lib/api.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
+import { stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { Progress } from "../../schema/index.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
@@ -44,15 +45,13 @@ export function CoursePlan({ courseId }: { courseId: string }) {
           <ol className="grid gap-1">
             {sub.steps.map((step, i) => {
               const status = stepStatus(`${sub.id}/${step.id}`, gen, progress);
-              return (
-                <li
-                  key={step.id}
-                  className={cn(
-                    "grid grid-cols-[26px_1fr_auto] items-start gap-2 rounded-lg p-2 text-sm leading-snug",
-                    status === "in_progress" && "bg-accent-soft",
-                    status === "not_generated" && "text-muted",
-                  )}
-                >
+              const rowClass = cn(
+                "grid grid-cols-[26px_1fr_auto] items-start gap-2 rounded-lg p-2 text-sm leading-snug",
+                status === "in_progress" && "bg-accent-soft",
+                status === "not_generated" && "text-muted",
+              );
+              const row = (
+                <>
                   <span
                     className={cn(
                       "grid size-[22px] place-items-center rounded-full bg-surface-2 text-xs font-semibold text-muted",
@@ -67,6 +66,20 @@ export function CoursePlan({ courseId }: { courseId: string }) {
                     <div className="mt-0.5 text-[13px] text-muted">{step.summary}</div>
                   </div>
                   <StatusPill status={status} />
+                </>
+              );
+              return (
+                <li key={step.id}>
+                  {status === "not_generated" ? (
+                    <div className={rowClass}>{row}</div>
+                  ) : (
+                    <a
+                      href={stepHref(courseId, sub.id, step.id)}
+                      className={cn(rowClass, status !== "in_progress" && "hover:bg-surface-2")}
+                    >
+                      {row}
+                    </a>
+                  )}
                 </li>
               );
             })}
