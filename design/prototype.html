@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прототип урока — agentic-studying</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<style>
+/* ============ Темы: три направления дизайна ============ */
+:root, [data-theme="paper"] {
+  --bg: #f6f3ec; --surface: #fffdf8; --surface-2: #efeadf; --line: #e2dccd;
+  --text: #22201b; --muted: #6f6a5e; --accent: #b4532a; --accent-soft: #f3e1d6;
+  --ok: #2f7d4f; --ok-soft: #dcefe2; --bad: #b3372f; --bad-soft: #f6dcd9; --warn: #a06a00; --warn-soft: #f5e9cc;
+  --font-head: "Source Serif 4", Georgia, serif; --font-body: "Inter", system-ui, sans-serif;
+  --radius: 10px; --shadow: 0 1px 2px rgba(40,30,10,.06), 0 8px 28px rgba(40,30,10,.06);
+  --head-weight: 600; --head-size: 2.1rem; --stage-max: 860px;
+}
+[data-theme="studio"] {
+  --bg: #0d0f14; --surface: #151821; --surface-2: #1c202b; --line: #262b38;
+  --text: #e8eaf0; --muted: #8b91a3; --accent: #8b7cff; --accent-soft: #241f4a;
+  --ok: #3ecf8e; --ok-soft: #13332a; --bad: #ff6b6b; --bad-soft: #3a1c1f; --warn: #f5b84a; --warn-soft: #3a2e14;
+  --font-head: "Inter", system-ui, sans-serif; --font-body: "Inter", system-ui, sans-serif;
+  --radius: 12px; --shadow: 0 0 0 1px var(--line), 0 12px 40px rgba(0,0,0,.35);
+  --head-weight: 650; --head-size: 1.9rem; --stage-max: 900px;
+}
+[data-theme="deck"] {
+  --bg: #e9ecf2; --surface: #ffffff; --surface-2: #f1f3f8; --line: #dde1ea;
+  --text: #111521; --muted: #5d6475; --accent: #1f5eff; --accent-soft: #e2eaff;
+  --ok: #0f9d58; --ok-soft: #dcf3e6; --bad: #e0342a; --bad-soft: #fde2e0; --warn: #c07a00; --warn-soft: #fdf0d5;
+  --font-head: "Unbounded", "Inter", sans-serif; --font-body: "Inter", system-ui, sans-serif;
+  --radius: 22px; --shadow: 0 30px 60px -20px rgba(20,30,60,.25);
+  --head-weight: 700; --head-size: 2.4rem; --stage-max: 1040px;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text); font-family: var(--font-body);
+  font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased;
+  transition: background .3s, color .3s;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+
+/* ============ Каркас ============ */
+.app { display: grid; grid-template-columns: 280px 1fr; grid-template-rows: auto 1fr auto; height: 100vh; }
+[data-layout="focus"] .app { grid-template-columns: 0 1fr; }
+[data-layout="focus"] .outline { opacity: 0; pointer-events: none; }
+
+.topbar {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 16px;
+  padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.crumbs { font-size: 14px; color: var(--muted); display: flex; gap: 8px; align-items: center; min-width: 0; }
+.crumbs b { color: var(--text); font-weight: 600; }
+.crumbs .sep { opacity: .5; }
+.progress { flex: 1; display: flex; gap: 4px; max-width: 280px; margin-left: auto; }
+.progress i { flex: 1; height: 5px; border-radius: 3px; background: var(--surface-2); }
+.progress i.done { background: var(--accent); }
+.progress i.now { background: linear-gradient(90deg, var(--accent) 50%, var(--surface-2) 50%); }
+.icon-btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
+  padding: 6px 10px; font-size: 14px; color: var(--muted);
+}
+.icon-btn:hover { color: var(--text); }
+
+/* ============ Оглавление ============ */
+.outline {
+  border-right: 1px solid var(--line); background: var(--surface); padding: 20px 16px;
+  overflow-y: auto; transition: opacity .2s;
+}
+.outline h3 { font-family: var(--font-head); font-size: 15px; margin: 0 0 4px; font-weight: var(--head-weight); }
+.outline .sub { font-size: 13px; color: var(--muted); margin-bottom: 18px; }
+.outline ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
+.outline li {
+  display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start;
+  padding: 8px; border-radius: 8px; font-size: 14px; line-height: 1.4;
+}
+.outline li .n {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--muted);
+}
+.outline li.done .n { background: var(--ok-soft); color: var(--ok); }
+.outline li.now { background: var(--accent-soft); }
+.outline li.now .n { background: var(--accent); color: #fff; }
+.outline li.locked { color: var(--muted); }
+.outline .slides-mini { grid-column: 2; display: flex; gap: 4px; margin-top: 6px; }
+.outline .slides-mini span { width: 18px; height: 4px; border-radius: 2px; background: var(--line); }
+.outline .slides-mini span.on { background: var(--accent); }
+.outline .review-box {
+  margin-top: 22px; padding: 12px; border-radius: var(--radius); background: var(--warn-soft);
+  font-size: 13px; line-height: 1.45;
+}
+.outline .review-box b { color: var(--warn); }
+
+/* ============ Сцена ============ */
+.stage-wrap { overflow-y: auto; padding: 36px 32px 24px; display: flex; justify-content: center; }
+.stage { width: 100%; max-width: var(--stage-max); }
+.slide {
+  background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 40px 48px; min-height: 460px; position: relative;
+  animation: enter .35s cubic-bezier(.2,.8,.2,1);
+}
+[data-theme="deck"] .slide { padding: 56px 64px; min-height: 540px; }
+@keyframes enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.slide .kicker {
+  font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600;
+  display: flex; gap: 10px; align-items: center; margin-bottom: 10px;
+}
+.slide h1 {
+  font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--head-size);
+  line-height: 1.15; margin: 0 0 22px; letter-spacing: -0.01em;
+}
+.slide p { margin: 0 0 14px; }
+.slide .lead { font-size: 1.12em; color: var(--muted); }
+.source {
+  position: absolute; right: 20px; bottom: 14px; font-size: 12px; color: var(--muted);
+  display: flex; gap: 6px; align-items: center;
+}
+.source a { color: inherit; }
+
+.pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 18px; }
+.card { border: 1px solid var(--line); border-radius: calc(var(--radius) - 2px); padding: 16px 18px; background: var(--surface); }
+.card h4 { margin: 0 0 6px; font-size: 15px; }
+.card p { margin: 0; font-size: 15px; color: var(--muted); }
+.card.accent { border-color: var(--accent); background: var(--accent-soft); }
+.card.accent p { color: var(--text); }
+
+/* Pretest */
+.pretest-opts { display: grid; gap: 10px; margin-top: 20px; }
+.opt {
+  text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: calc(var(--radius) - 2px);
+  padding: 12px 16px; display: flex; gap: 12px; align-items: center; transition: border-color .15s, background .15s;
+}
+.opt:hover { border-color: var(--accent); }
+.opt .key { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 12px;
+  font-weight: 700; background: var(--surface-2); color: var(--muted); flex: none; }
+.opt.sel { border-color: var(--accent); background: var(--accent-soft); }
+.opt.sel .key { background: var(--accent); color: #fff; }
+.opt.right { border-color: var(--ok); background: var(--ok-soft); }
+.opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.note { margin-top: 18px; padding: 12px 16px; border-radius: 8px; background: var(--surface-2); font-size: 15px; color: var(--muted); }
+
+/* Диаграмма */
+.diagram { margin-top: 10px; display: flex; justify-content: center; min-height: 300px; }
+.diagram svg { max-width: 100%; height: auto; }
+
+/* Код */
+.code-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+.code { border-radius: calc(var(--radius) - 2px); overflow: hidden; font-size: 13.5px; border: 1px solid var(--line); }
+.code pre { margin: 0; padding: 16px 0; overflow-x: auto; line-height: 1.55; }
+.code .line { display: inline-block; width: 100%; padding: 0 16px; transition: background .15s; }
+.code .line.hl { background: color-mix(in srgb, var(--accent) 18%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.code-file { font-size: 12px; padding: 8px 14px; background: var(--surface-2); color: var(--muted); border-bottom: 1px solid var(--line); }
+.annos { display: grid; gap: 10px; }
+.anno { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 14.5px; line-height: 1.45; cursor: default; transition: border-color .15s, background .15s; }
+.anno b { display: block; margin-bottom: 2px; }
+.anno .ln { font-size: 11px; color: var(--muted); }
+.anno:hover, .anno.on { border-color: var(--accent); background: var(--accent-soft); }
+
+/* Формула */
+.formula { font-size: 1.35em; padding: 26px; margin: 18px 0; border-radius: var(--radius); background: var(--surface-2); text-align: center; overflow-x: auto; }
+.terms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.term { font-size: 14px; color: var(--muted); }
+.term b { display: block; color: var(--text); font-size: 15px; }
+.calc { margin-top: 18px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+.calc input[type=range] { accent-color: var(--accent); width: 220px; }
+.calc output { font-weight: 700; color: var(--accent); }
+
+/* ============ Квиз ============ */
+.quiz-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.q { border-top: 1px solid var(--line); padding: 22px 0 6px; }
+.q:first-of-type { border-top: 0; }
+.q .q-meta { display: flex; gap: 8px; margin-bottom: 8px; }
+.q h3 { margin: 0 0 12px; font-size: 1.08em; font-weight: 600; line-height: 1.45; }
+.q textarea {
+  width: 100%; min-height: 96px; resize: vertical; border: 1.5px solid var(--line); border-radius: 8px;
+  padding: 12px 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 15px;
+}
+.q textarea:focus { outline: none; border-color: var(--accent); }
+.conf { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 14px; color: var(--muted); flex-wrap: wrap; }
+.conf button { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 4px 12px; font-size: 13px; }
+.conf button.sel { background: var(--text); color: var(--surface); border-color: var(--text); }
+.tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 2px 8px; border-radius: 4px; background: var(--surface-2); color: var(--muted); }
+.tag.inter { background: var(--warn-soft); color: var(--warn); }
+
+/* ============ Разбор ============ */
+.verdict { display: flex; gap: 10px; align-items: center; margin: 10px 0 8px; font-weight: 600; font-size: 15px; }
+.verdict.ok { color: var(--ok); } .verdict.bad { color: var(--bad); } .verdict.pend { color: var(--warn); }
+.ref { border-left: 3px solid var(--ok); background: var(--ok-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 15px; margin-top: 8px; }
+.ref.explain { border-color: var(--accent); background: var(--accent-soft); }
+.your { font-size: 15px; color: var(--muted); padding: 8px 0; }
+.rubric { margin: 8px 0 0; padding-left: 0; list-style: none; font-size: 14.5px; display: grid; gap: 6px; }
+.rubric label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+.rubric input { accent-color: var(--ok); margin-top: 5px; }
+.summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 6px 0 20px; }
+.stat { border-radius: var(--radius); background: var(--surface-2); padding: 14px 16px; }
+.stat b { font-size: 1.6em; display: block; line-height: 1.2; font-family: var(--font-head); }
+.stat span { font-size: 13px; color: var(--muted); }
+.ask { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 20px; }
+.ask h3 { margin: 0 0 4px; font-size: 1.05em; }
+
+/* ============ Нижняя панель: навигация + озвучка ============ */
+.dock {
+  grid-column: 1 / -1; border-top: 1px solid var(--line); background: var(--surface);
+  padding: 10px 20px; display: grid; grid-template-columns: auto 1fr auto; gap: 18px; align-items: center;
+}
+.narr { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.play {
+  width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; flex: none;
+  display: grid; place-items: center; font-size: 14px;
+}
+.subs { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.subs .w-on { color: var(--text); background: var(--accent-soft); border-radius: 3px; }
+.speed { font-size: 12px; }
+.nav { display: flex; gap: 8px; align-items: center; }
+.btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 16px; font-size: 15px; font-weight: 500;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn:disabled { opacity: .4; cursor: default; }
+.counter { font-size: 13px; color: var(--muted); min-width: 52px; text-align: center; }
+.kbd { font-size: 11px; color: var(--muted); }
+
+/* ============ Переключатель вариантов (только для прототипа) ============ */
+.proto {
+  position: fixed; left: 16px; bottom: 76px; z-index: 50; background: #111; color: #eee; border-radius: 12px;
+  padding: 10px 12px; font-size: 12px; display: grid; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.3); width: 210px;
+}
+.proto b { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #999; }
+.proto .row { display: flex; gap: 4px; flex-wrap: wrap; }
+.proto button { border: 1px solid #333; background: #1c1c1c; border-radius: 6px; padding: 4px 8px; font-size: 12px; color: #ddd; }
+.proto button.on { background: #fff; color: #111; }
+.proto .desc { color: #aaa; line-height: 1.4; }
+.proto .x { position: absolute; right: 8px; top: 6px; border: 0; background: none; color: #777; }
+</style>
+</head>
+<body data-theme="studio" data-layout="outline">
+
+<div class="proto" id="proto">
+  <button class="x" onclick="this.parentElement.remove()" title="Скрыть">✕</button>
+  <b>Направление</b>
+  <div class="row" id="themeBtns"></div>
+  <div class="desc" id="themeDesc"></div>
+  <b>Раскладка</b>
+  <div class="row" id="layoutBtns"></div>
+  <b>Экран</b>
+  <div class="row" id="viewBtns"></div>
+</div>
+
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn" id="toggleOutline" title="Оглавление (O)">☰</button>
+    <div class="crumbs">
+      <span>Solana</span><span class="sep">/</span>
+      <span>Виды программ</span><span class="sep">/</span>
+      <b id="crumbStep"></b>
+    </div>
+    <div class="progress" id="progress"></div>
+  </header>
+
+  <aside class="outline" id="outline"></aside>
+
+  <main class="stage-wrap"><div class="stage" id="stage"></div></main>
+
+  <footer class="dock">
+    <div class="narr">
+      <button class="play" id="play" title="Озвучка (пробел)">▶</button>
+      <button class="icon-btn speed" id="speed">1×</button>
+    </div>
+    <div class="subs" id="subs"></div>
+    <div class="nav">
+      <span class="kbd">← →</span>
+      <button class="btn" id="prev">Назад</button>
+      <span class="counter" id="counter"></span>
+      <button class="btn primary" id="next">Далее</button>
+    </div>
+  </footer>
+</div>
+
+<script type="module">
+// Библиотеки грузятся лениво: если CDN недоступен, страница всё равно работает.
+const libs = {};
+const lib = (name, url) => (libs[name] ??= import(url).catch((e) => { console.error(name, e); return null; }));
+
+/* ================================================================
+   Данные урока. Форма объекта — черновик будущей Zod-схемы.
+   ================================================================ */
+const lesson = {
+  course: { title: "Solana", subtopic: "Виды программ (смарт-контрактов)" },
+  steps: [
+    { n: 1, title: "Модель аккаунтов: программа без состояния", status: "done" },
+    { n: 2, title: "Native, SPL и свои программы", status: "now" },
+    { n: 3, title: "Upgradeable и immutable программы", status: "locked" },
+    { n: 4, title: "Вызовы между программами: CPI и PDA", status: "locked" },
+  ],
+  current: 2,
+  review: { due: 2, text: "2 вопроса из «Модели аккаунтов» ждут повторения — они попадут в квиз этого шага." },
+  slides: [
+    {
+      kind: "pretest",
+      kicker: "Разминка · угадай до объяснения",
+      title: "Ты выпускаешь новый токен на Solana. Что нужно задеплоить?",
+      options: [
+        "Свой смарт-контракт токена, как ERC-20 в Ethereum",
+        "Ничего: создать mint-аккаунт в уже существующей программе SPL Token",
+        "Native-программу в валидатор",
+        "Форк программы Token-2022 со своими правилами",
+      ],
+      answer: 1,
+      afterNote: "Правильный ответ узнаешь через пару слайдов. Ошибиться здесь — нормально: попытка угадать заранее помогает лучше запомнить объяснение.",
+      narration: "Прежде чем разбираться, попробуй угадать. Ты выпускаешь новый токен на Солане. Что придётся задеплоить?",
+    },
+    {
+      kind: "text",
+      kicker: "Главная идея",
+      title: "На Solana «смарт-контракт» называется программой — и у него нет своего состояния",
+      html: `
+        <p class="lead">Код и данные живут раздельно. Программа — это только исполняемый код. Всё состояние лежит в отдельных <b>аккаунтах</b>, которыми программа владеет.</p>
+        <div class="cards">
+          <div class="card"><h4>Ethereum</h4><p>Контракт = код + storage. Новый токен — новый контракт со своим хранилищем.</p></div>
+          <div class="card accent"><h4>Solana</h4><p>Программа = код. Данные — в аккаунтах. Одну программу переиспользуют тысячи токенов и приложений.</p></div>
+        </div>
+        <p style="margin-top:20px">Из-за этого программы на Solana естественно делятся по тому, <b>кто их написал и где они живут</b>: встроенные, общие библиотечные и твои собственные.</p>`,
+      narration: "Главная идея. На Солане смарт-контракт называют программой, и у программы нет собственного состояния. Код живёт отдельно, а данные лежат в аккаунтах, которыми программа владеет. Поэтому одну программу могут переиспользовать тысячи токенов и приложений.",
+      source: { label: "solana.com/docs/core/programs", href: "https://solana.com/docs/core/programs" },
+    },
+    {
+      kind: "diagram",
+      kicker: "Карта",
+      title: "Три вида программ",
+      mermaid: `flowchart LR
+  P(["Программы Solana"]) --> N["<b>Native</b><br/>поставляются с валидатором"]
+  P --> S["<b>SPL</b><br/>общие on-chain программы"]
+  P --> C["<b>Свои</b><br/>пишешь и деплоишь сам"]
+  N --> N1["System Program"]
+  N --> N2["Stake · Vote"]
+  N --> N3["BPF Loader"]
+  S --> S1["Token · Token-2022"]
+  S --> S2["Associated Token Account"]
+  S --> S3["Memo"]
+  C --> C1["Anchor"]
+  C --> C2["Native Rust"]
+  C --> C3["Pinocchio"]`,
+      caption: "Native — базовые операции сети: создать аккаунт, перевести SOL, застейкать. SPL — стандартные кирпичи, которые все используют повторно. Свои — бизнес-логика твоего приложения.",
+      narration: "Программы на Солане делятся на три вида. Нативные поставляются вместе с валидатором и отвечают за базовые операции: создание аккаунтов, переводы, стейкинг. SPL — это общие программы, которые переиспользуют все, например программа токенов. И наконец свои программы, которые ты пишешь сам, чаще всего на фреймворке Anchor.",
+      source: { label: "solana.com/docs/core/programs", href: "https://solana.com/docs/core/programs" },
+    },
+    {
+      kind: "code",
+      kicker: "Своя программа на Anchor",
+      title: "Счётчик: где тут код, а где данные?",
+      file: "programs/counter/src/lib.rs",
+      lang: "rust",
+      code: `use anchor_lang::prelude::*;
+
+declare_id!("Cntr1111111111111111111111111111111111111");
+
+#[program]
+pub mod counter {
+    use super::*;
+
+    pub fn increment(ctx: Context<Increment>) -> Result<()> {
+        ctx.accounts.counter.count += 1;
+        Ok(())
+    }
+}
+
+#[derive(Accounts)]
+pub struct Increment<'info> {
+    #[account(mut)]
+    pub counter: Account<'info, Counter>,
+}
+
+#[account]
+pub struct Counter {
+    pub count: u64,
+}`,
+      annotations: [
+        { lines: [3, 3], title: "Адрес программы", text: "Программа — тоже аккаунт, только исполняемый. Её адрес фиксирован." },
+        { lines: [9, 12], title: "Инструкция", text: "Функция не хранит count у себя — она меняет данные в аккаунте, который ей передали." },
+        { lines: [15, 19], title: "Список аккаунтов", text: "Транзакция заранее перечисляет все аккаунты, которые трогает. Поэтому Solana может выполнять транзакции параллельно." },
+        { lines: [21, 24], title: "Данные", text: "Структура состояния. Живёт в отдельном аккаунте, владелец которого — эта программа." },
+      ],
+      narration: "Посмотрим на простейшую свою программу — счётчик на Anchor. Обрати внимание: функция increment не хранит число у себя. Она получает аккаунт counter и меняет данные в нём. А структура Counter описывает, как эти данные лежат в аккаунте.",
+      source: { label: "anchor-lang.com/docs", href: "https://www.anchor-lang.com/docs" },
+    },
+    {
+      kind: "formula",
+      kicker: "Цена хранения",
+      title: "Аккаунт со счётчиком надо оплатить: rent-exempt минимум",
+      tex: String.raw`\text{min\_balance} = (128 + \text{data\_len}) \times 3480 \times 2 \ \text{lamports}`,
+      terms: [
+        { name: "128 байт", text: "служебный заголовок любого аккаунта" },
+        { name: "3480", text: "лампортов за байт в год" },
+        { name: "× 2", text: "нужно внести за два года вперёд, тогда аренду не списывают" },
+      ],
+      calc: { label: "Размер данных, байт", min: 0, max: 1024, value: 16, hint: "У Counter: 8 байт дискриминатор Anchor + 8 байт u64 = 16" },
+      narration: "Раз данные лежат в аккаунтах, за место нужно платить. Чтобы аккаунт не облагался арендой, на нём должен лежать минимальный баланс: сто двадцать восемь байт заголовка плюс размер данных, умноженные на три тысячи четыреста восемьдесят лампортов и на два года.",
+      source: { label: "solana.com/docs/core/accounts", href: "https://solana.com/docs/core/accounts" },
+    },
+  ],
+  quiz: [
+    {
+      id: "q1", type: "mcq", tags: [],
+      prompt: "Кто может изменить данные в аккаунте Counter?",
+      options: ["Любой, кто подписал транзакцию", "Только программа — владелец аккаунта", "System Program", "Upgrade authority программы"],
+      answer: 1,
+      explain: "Менять данные аккаунта может только его программа-владелец. Подписант лишь разрешает операцию, а upgrade authority управляет кодом программы, но не данными её аккаунтов.",
+    },
+    {
+      id: "q2", type: "open", tags: [],
+      prompt: "Почему для нового токена на Solana не пишут свой контракт, как ERC-20, а используют одну общую программу SPL Token?",
+      reference: "Программы на Solana без состояния. Токен — это mint-аккаунт с данными, а не отдельный код. Одна проверенная программа обслуживает все токены, а каждый токен — это набор её аккаунтов (mint + token accounts).",
+      rubric: ["Упомянул, что программы не хранят состояние", "Токен = mint-аккаунт (данные), а не код", "Бонус: переиспользование, аудит, совместимость кошельков"],
+    },
+    {
+      id: "q3", type: "open", tags: ["inter"], from: "Шаг 1 · Модель аккаунтов",
+      prompt: "Программу-счётчик передеплоили с новым кодом. Что произойдёт с уже существующими аккаунтами Counter?",
+      reference: "Ничего: данные лежат в отдельных аккаунтах и переживают обновление кода. Важно лишь, чтобы новый код умел читать старый формат данных.",
+      rubric: ["Данные остаются, потому что они не внутри программы", "Бонус: про совместимость формата данных"],
+    },
+  ],
+};
+
+/* ================================================================
+   Состояние
+   ================================================================ */
+const THEMES = {
+  paper:  { name: "Paper",  desc: "Светлый, книжный: serif-заголовки, тёплая бумага. Ощущение конспекта." },
+  studio: { name: "Studio", desc: "Тёмный, фокусный, как Linear/Raycast. Для долгих вечерних сессий." },
+  deck:   { name: "Deck",   desc: "Крупные карточки-слайды, как Keynote. Больше «презентации», меньше «документа»." },
+};
+const S = {
+  theme: "studio", layout: "outline", view: "slides", slide: 0,
+  pre: null, answers: {}, conf: {}, rubric: {}, playing: false, rate: 1,
+};
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+/* ================================================================
+   Рендер
+   ================================================================ */
+function renderChrome() {
+  $("themeBtns").innerHTML = Object.entries(THEMES).map(([k, t]) =>
+    `<button class="${S.theme === k ? "on" : ""}" data-theme-btn="${k}">${t.name}</button>`).join("");
+  $("themeDesc").textContent = THEMES[S.theme].desc;
+  $("layoutBtns").innerHTML = [["outline", "С оглавлением"], ["focus", "Фокус"]].map(([k, l]) =>
+    `<button class="${S.layout === k ? "on" : ""}" data-layout-btn="${k}">${l}</button>`).join("");
+  $("viewBtns").innerHTML = [["slides", "Слайды"], ["quiz", "Квиз"], ["review", "Разбор"]].map(([k, l]) =>
+    `<button class="${S.view === k ? "on" : ""}" data-view-btn="${k}">${l}</button>`).join("");
+
+  const cur = lesson.steps.find((s) => s.n === lesson.current);
+  $("crumbStep").textContent = `Шаг ${cur.n} · ${cur.title}`;
+  $("progress").innerHTML = lesson.steps.map((s) =>
+    `<i class="${s.status === "done" ? "done" : s.status === "now" ? "now" : ""}"></i>`).join("");
+
+  const total = lesson.slides.length;
+  const mini = (s) => s.status !== "now" ? "" :
+    `<div class="slides-mini">${lesson.slides.map((_, i) => `<span class="${S.view !== "slides" || i <= S.slide ? "on" : ""}"></span>`).join("")}<span class="${S.view !== "slides" ? "on" : ""}" title="Квиз"></span></div>`;
+  $("outline").innerHTML = `
+    <h3>${lesson.course.subtopic}</h3>
+    <div class="sub">${lesson.course.title} · ${lesson.steps.length} шага · ~25 мин</div>
+    <ol>${lesson.steps.map((s) => `
+      <li class="${s.status}">
+        <span class="n">${s.status === "done" ? "✓" : s.n}</span>
+        <span>${s.title}</span>${mini(s)}
+      </li>`).join("")}</ol>
+    <div class="review-box"><b>Повторение:</b> ${lesson.review.text}</div>`;
+
+  const inSlides = S.view === "slides";
+  $("counter").textContent = inSlides ? `${S.slide + 1} / ${total}` : S.view === "quiz" ? "Квиз" : "Разбор";
+  $("prev").disabled = inSlides && S.slide === 0;
+  $("next").textContent = inSlides ? (S.slide === total - 1 ? "К квизу →" : "Далее")
+    : S.view === "quiz" ? "Проверить" : "Шаг 3 →";
+  $("next").disabled = S.view === "review";
+
+  const narr = inSlides ? lesson.slides[S.slide].narration
+    : S.view === "quiz" ? "Ответь на три вопроса и отметь, насколько уверен в каждом ответе."
+    : "Разбор ответов. Открытые ответы сверь с эталоном, а для подробной проверки запусти команду review.";
+  $("subs").dataset.text = narr;
+  if (!S.playing) $("subs").textContent = narr;
+  $("play").textContent = S.playing ? "❚❚" : "▶";
+  $("speed").textContent = `${S.rate}×`;
+}
+
+async function renderStage() {
+  const st = $("stage");
+  if (S.view === "quiz") { st.innerHTML = quizHtml(); return; }
+  if (S.view === "review") { st.innerHTML = reviewHtml(); return; }
+
+  const s = lesson.slides[S.slide];
+  const src = s.source ? `<div class="source">Источник: <a href="${s.source.href}" target="_blank">${s.source.label}</a></div>` : "";
+  let body = "";
+  if (s.kind === "pretest") {
+    body = `<div class="pretest-opts">${s.options.map((o, i) =>
+      `<button class="opt ${S.pre === i ? "sel" : ""}" data-pre="${i}"><span class="key">${"ABCD"[i]}</span>${o}</button>`).join("")}</div>
+      ${S.pre !== null ? `<div class="note">${s.afterNote}</div>` : ""}`;
+  } else if (s.kind === "text") {
+    body = s.html;
+  } else if (s.kind === "diagram") {
+    body = `<div class="diagram" id="diagram"></div><p class="lead" style="font-size:15px;margin-top:14px">${s.caption}</p>`;
+  } else if (s.kind === "code") {
+    body = `<div class="code-grid">
+      <div class="code"><div class="code-file mono">${s.file}</div><div id="codeHost"></div></div>
+      <div class="annos">${s.annotations.map((a, i) =>
+        `<div class="anno" data-anno="${i}"><span class="ln mono">строки ${a.lines[0]}–${a.lines[1]}</span><b>${a.title}</b>${a.text}</div>`).join("")}</div>
+    </div>`;
+  } else if (s.kind === "formula") {
+    body = `<div class="formula" id="tex"></div>
+      <div class="terms">${s.terms.map((t) => `<div class="term"><b>${t.name}</b>${t.text}</div>`).join("")}</div>
+      <div class="calc">
+        <span>${s.calc.label}:</span>
+        <input type="range" id="bytes" min="${s.calc.min}" max="${s.calc.max}" value="${s.calc.value}">
+        <output id="bytesOut"></output>
+      </div>
+      <div class="note">${s.calc.hint}</div>`;
+  }
+  st.innerHTML = `<section class="slide">
+    <div class="kicker">${s.kicker}</div>
+    <h1>${s.title}</h1>${body}${src}</section>`;
+
+  if (s.kind === "diagram") await drawMermaid(s.mermaid);
+  if (s.kind === "code") await drawCode(s);
+  if (s.kind === "formula") drawFormula(s);
+}
+
+function quizHtml() {
+  return `<section class="slide">
+    <div class="quiz-head"><div class="kicker">Квиз · шаг ${lesson.current}</div><span class="pill">3 вопроса</span></div>
+    <h1>Проверим понимание</h1>
+    ${lesson.quiz.map((q, qi) => `
+      <div class="q">
+        <div class="q-meta">
+          <span class="tag">${q.type === "mcq" ? "Выбор" : "Своими словами"}</span>
+          ${q.tags.includes("inter") ? `<span class="tag inter">↺ ${q.from}</span>` : ""}
+        </div>
+        <h3>${qi + 1}. ${q.prompt}</h3>
+        ${q.type === "mcq"
+          ? `<div class="pretest-opts" style="margin-top:0">${q.options.map((o, i) =>
+              `<button class="opt ${S.answers[q.id] === i ? "sel" : ""}" data-mcq="${q.id}:${i}"><span class="key">${"ABCD"[i]}</span>${o}</button>`).join("")}</div>`
+          : `<textarea data-open="${q.id}" placeholder="Объясни своими словами…">${esc(S.answers[q.id] ?? "")}</textarea>`}
+        <div class="conf">Уверенность:
+          ${[["sure", "Уверен"], ["unsure", "Не уверен"], ["guess", "Угадал"]].map(([k, l]) =>
+            `<button class="${S.conf[q.id] === k ? "sel" : ""}" data-conf="${q.id}:${k}">${l}</button>`).join("")}
+        </div>
+      </div>`).join("")}
+  </section>`;
+}
+
+function reviewHtml() {
+  const q1 = lesson.quiz[0];
+  const mcqOk = S.answers[q1.id] === q1.answer;
+  const sureWrong = lesson.quiz.filter((q) => q.type === "mcq" && S.answers[q.id] !== q.answer && S.conf[q.id] === "sure").length;
+  const pending = lesson.quiz.filter((q) => q.type === "open").length;
+  return `<section class="slide">
+    <div class="kicker">Разбор · шаг ${lesson.current}</div>
+    <h1>Как прошло</h1>
+    <div class="summary">
+      <div class="stat"><b>${mcqOk ? 1 : 0} / 1</b><span>тестовых вопросов верно</span></div>
+      <div class="stat"><b>${pending}</b><span>открытых ответа — сверь с эталоном</span></div>
+      <div class="stat"><b>${sureWrong}</b><span>«уверен, но ошибся» → в повторение первым делом</span></div>
+    </div>
+    ${lesson.quiz.map((q, qi) => {
+      if (q.type === "mcq") {
+        const a = S.answers[q.id];
+        return `<div class="q"><h3>${qi + 1}. ${q.prompt}</h3>
+          <div class="pretest-opts" style="margin-top:0">${q.options.map((o, i) =>
+            `<div class="opt ${i === q.answer ? "right" : i === a ? "wrong" : ""}"><span class="key">${"ABCD"[i]}</span>${o}</div>`).join("")}</div>
+          <div class="ref explain">${q.explain}</div></div>`;
+      }
+      const ticks = S.rubric[q.id] ?? [];
+      return `<div class="q"><h3>${qi + 1}. ${q.prompt}</h3>
+        <div class="verdict pend">● Ждёт проверки в /review — пока сверь сам</div>
+        <div class="your"><b>Твой ответ:</b> ${S.answers[q.id] ? esc(S.answers[q.id]) : "<i>пусто</i>"}</div>
+        <div class="ref"><b>Эталон:</b> ${q.reference}</div>
+        <ul class="rubric">${q.rubric.map((r, i) =>
+          `<li><label><input type="checkbox" data-rub="${q.id}:${i}" ${ticks.includes(i) ? "checked" : ""}> ${r}</label></li>`).join("")}</ul>
+      </div>`;
+    }).join("")}
+    <div class="ask">
+      <h3>Остались вопросы по шагу?</h3>
+      <p style="font-size:15px;color:var(--muted);margin:0 0 10px">Вопрос сохранится в урок, Claude ответит на него при следующем запуске /review.</p>
+      <textarea style="width:100%;min-height:70px;border:1.5px solid var(--line);border-radius:8px;padding:10px 12px;background:var(--surface);color:var(--text);font:inherit;font-size:15px" placeholder="Например: чем Token-2022 отличается от Token?"></textarea>
+    </div>
+  </section>`;
+}
+
+/* ---------- Визуалы ---------- */
+function mermaidTheme() {
+  const css = getComputedStyle(document.body);
+  const v = (n) => css.getPropertyValue(n).trim();
+  return {
+    theme: "base",
+    themeVariables: {
+      fontFamily: "Inter, sans-serif", fontSize: "15px",
+      primaryColor: v("--surface-2"), primaryBorderColor: v("--line"), primaryTextColor: v("--text"),
+      lineColor: v("--muted"), mainBkg: v("--surface-2"), nodeBorder: v("--line"),
+      clusterBkg: v("--surface"), edgeLabelBackground: v("--surface"),
+    },
+  };
+}
+let mermaidN = 0;
+async function drawMermaid(src) {
+  const mermaid = (await lib("mermaid", "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"))?.default;
+  if (!mermaid) { $("diagram").innerHTML = `<pre class="mono" style="font-size:13px">${esc(src)}</pre>`; return; }
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose", flowchart: { curve: "basis", nodeSpacing: 18, rankSpacing: 46 }, ...mermaidTheme() });
+  const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim();
+  const soft = getComputedStyle(document.body).getPropertyValue("--accent-soft").trim();
+  const styled = src + `\n  style P fill:${accent},stroke:${accent},color:#fff\n  style N fill:${soft},stroke:${accent}\n  style S fill:${soft},stroke:${accent}\n  style C fill:${soft},stroke:${accent}`;
+  try {
+    const { svg } = await mermaid.render(`m${++mermaidN}`, styled);
+    const host = $("diagram"); if (host) host.innerHTML = svg;
+  } catch (e) { $("diagram").textContent = "Mermaid не загрузился: " + e.message; }
+}
+
+async function drawCode(s) {
+  const theme = S.theme === "studio" ? "vitesse-dark" : "github-light";
+  const shiki = await lib("shiki", "https://esm.sh/shiki@1.29.2");
+  const html = shiki ? await shiki.codeToHtml(s.code, { lang: s.lang, theme })
+    : `<pre><code>${esc(s.code).split("\n").map((l) => `<span class="line">${l}</span>`).join("\n")}</code></pre>`;
+  const host = $("codeHost"); if (!host) return;
+  host.innerHTML = html;
+  const pre = host.querySelector("pre"); pre.style.background = S.theme === "studio" ? "#121212" : "var(--surface)";
+  const lines = host.querySelectorAll(".line");
+  document.querySelectorAll(".anno").forEach((el) => {
+    const a = s.annotations[+el.dataset.anno];
+    const on = (v) => {
+      el.classList.toggle("on", v);
+      lines.forEach((l, i) => l.classList.toggle("hl", v && i + 1 >= a.lines[0] && i + 1 <= a.lines[1]));
+    };
+    el.addEventListener("mouseenter", () => on(true));
+    el.addEventListener("mouseleave", () => on(false));
+  });
+}
+
+function drawFormula(s) {
+  let tries = 0;
+  const render = () => {
+    if (!$("tex")) return;
+    if (window.katex) return katex.render(s.tex, $("tex"), { throwOnError: false, displayMode: true });
+    if (++tries > 30) return void ($("tex").innerHTML = `<code>${esc(s.tex)}</code>`);
+    setTimeout(render, 100);
+  };
+  render();
+  const upd = () => {
+    const b = +$("bytes").value;
+    const lam = (128 + b) * 3480 * 2;
+    $("bytesOut").textContent = `${b} байт → ${lam.toLocaleString("ru-RU")} lamports ≈ ${(lam / 1e9).toFixed(6)} SOL`;
+  };
+  $("bytes").addEventListener("input", upd); upd();
+}
+
+/* ---------- Озвучка (Web Speech API) ---------- */
+function speak() {
+  const synth = window.speechSynthesis;
+  if (!synth) { $("subs").textContent = "Браузер не поддерживает озвучку"; return; }
+  if (S.playing) { synth.cancel(); S.playing = false; renderChrome(); return; }
+  const text = $("subs").dataset.text;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "ru-RU"; u.rate = S.rate;
+  const ru = synth.getVoices().find((v) => v.lang.startsWith("ru"));
+  if (ru) u.voice = ru;
+  const words = text.split(" ");
+  u.onboundary = (e) => {
+    if (e.name !== "word") return;
+    let pos = 0, idx = 0;
+    for (; idx < words.length; idx++) { if (pos + words[idx].length >= e.charIndex) break; pos += words[idx].length + 1; }
+    const from = Math.max(0, idx - 6);
+    $("subs").innerHTML = (from ? "… " : "") + words.slice(from, idx).join(" ") +
+      ` <span class="w-on">${words[idx] ?? ""}</span> ` + words.slice(idx + 1).join(" ");
+  };
+  u.onend = () => { S.playing = false; renderChrome(); };
+  S.playing = true; synth.speak(u); renderChrome();
+}
+function stopSpeech() { if (S.playing) { speechSynthesis.cancel(); S.playing = false; } }
+
+/* ---------- Навигация ---------- */
+function go(view, slide) {
+  stopSpeech();
+  if (view) S.view = view;
+  if (slide !== undefined) S.slide = slide;
+  renderChrome(); renderStage();
+  document.querySelector(".stage-wrap").scrollTop = 0;
+}
+function next() {
+  if (S.view === "slides") return S.slide < lesson.slides.length - 1 ? go(null, S.slide + 1) : go("quiz");
+  if (S.view === "quiz") return go("review");
+}
+function prev() {
+  if (S.view === "slides" && S.slide > 0) return go(null, S.slide - 1);
+  if (S.view === "quiz") return go("slides", lesson.slides.length - 1);
+  if (S.view === "review") return go("quiz");
+}
+
+/* ---------- События ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, input"); if (!t) return;
+  const d = t.dataset;
+  if (d.themeBtn) { S.theme = d.themeBtn; document.body.dataset.theme = S.theme; renderChrome(); renderStage(); }
+  else if (d.layoutBtn) { S.layout = d.layoutBtn; document.body.dataset.layout = S.layout; renderChrome(); }
+  else if (d.viewBtn) go(d.viewBtn, d.viewBtn === "slides" ? 0 : undefined);
+  else if (d.pre) { S.pre = +d.pre; renderStage(); }
+  else if (d.mcq) { const [id, i] = d.mcq.split(":"); S.answers[id] = +i; renderStage(); }
+  else if (d.conf) { const [id, k] = d.conf.split(":"); S.conf[id] = k; renderStage(); }
+  else if (d.rub) {
+    const [id, i] = d.rub.split(":"); const arr = S.rubric[id] ??= [];
+    const k = arr.indexOf(+i); k >= 0 ? arr.splice(k, 1) : arr.push(+i);
+  }
+  else if (t.id === "next") next();
+  else if (t.id === "prev") prev();
+  else if (t.id === "play") speak();
+  else if (t.id === "speed") { S.rate = S.rate >= 1.5 ? 0.75 : +(S.rate + 0.25).toFixed(2); stopSpeech(); renderChrome(); }
+  else if (t.id === "toggleOutline") { S.layout = S.layout === "focus" ? "outline" : "focus"; document.body.dataset.layout = S.layout; renderChrome(); }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.dataset.open) S.answers[e.target.dataset.open] = e.target.value;
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("textarea, input[type=text]")) return;
+  if (e.key === "ArrowRight") next();
+  else if (e.key === "ArrowLeft") prev();
+  else if (e.key === " ") { e.preventDefault(); speak(); }
+  else if (e.key === "o" || e.key === "щ") $("toggleOutline").click();
+});
+
+// Состояние из URL: ?theme=studio&layout=focus&view=quiz&slide=3
+const qp = new URLSearchParams(location.search);
+if (THEMES[qp.get("theme")]) S.theme = document.body.dataset.theme = qp.get("theme");
+if (qp.get("layout") === "focus") S.layout = document.body.dataset.layout = "focus";
+if (["slides", "quiz", "review"].includes(qp.get("view"))) S.view = qp.get("view");
+if (qp.get("slide")) S.slide = Math.min(lesson.slides.length - 1, Math.max(0, +qp.get("slide") - 1));
+if (S.view === "review") { S.answers = { q1: 0, q2: "Потому что токен — это просто данные в аккаунте" }; S.conf = { q1: "sure", q2: "unsure" }; }
+
+renderChrome(); renderStage();
+</script>
+</body>
+</html>
