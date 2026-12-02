@@ -1,4 +1,10 @@
 import type { Slide } from "../../../schema/index.ts";
+import { CodeSlide } from "./CodeSlide.tsx";
+import { DiagramSlide } from "./DiagramSlide.tsx";
+import { FormulaSlide } from "./FormulaSlide.tsx";
+import { PretestSlide } from "./PretestSlide.tsx";
+import { SlideFrame } from "./SlideFrame.tsx";
+import { TextSlide } from "./TextSlide.tsx";
 
 export type SlideViewProps = {
   slide: Slide;
@@ -7,15 +13,26 @@ export type SlideViewProps = {
   onPretestChoice: (option: number) => void;
 };
 
-/**
- * ЗАГЛУШКА. Владелец — агент «render»: отрисовка всех видов слайдов (карточка слайда
- * целиком: kicker, заголовок, содержимое, источник). Сигнатуру не менять: её использует плеер.
- */
-export function SlideView({ slide }: SlideViewProps) {
+/** Карточка слайда целиком: kicker, заголовок, содержимое по виду слайда, источник. */
+export function SlideView({ slide, pretestChoice, onPretestChoice }: SlideViewProps) {
   return (
-    <section className="rounded-xl bg-surface p-10 shadow-studio">
-      <div className="text-xs font-semibold tracking-wider text-accent uppercase">{slide.kicker ?? slide.kind}</div>
-      <h1 className="mt-2 text-[1.9rem] font-[650]">{slide.title}</h1>
-    </section>
+    <SlideFrame slide={slide}>
+      <SlideBody slide={slide} pretestChoice={pretestChoice} onPretestChoice={onPretestChoice} />
+    </SlideFrame>
   );
+}
+
+function SlideBody({ slide, pretestChoice, onPretestChoice }: SlideViewProps) {
+  switch (slide.kind) {
+    case "pretest":
+      return <PretestSlide slide={slide} choice={pretestChoice} onChoice={onPretestChoice} />;
+    case "text":
+      return <TextSlide slide={slide} />;
+    case "diagram":
+      return <DiagramSlide slide={slide} />;
+    case "code":
+      return <CodeSlide slide={slide} />;
+    case "formula":
+      return <FormulaSlide slide={slide} />;
+  }
 }
