@@ -13,6 +13,19 @@ import type {
 } from "../lib/api.ts";
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
+import {
+  applyLearnerQuestion,
+  applyQuizSubmission,
+  applySelfRubric,
+  applyStepPatch,
+  attemptStepKey,
+  LearnerQuestionBody,
+  ProgressError,
+  QuizSubmissionBody,
+  SelfRubricPatchBody,
+  StepProgressPatchBody,
+} from "./progress.ts";
+import { InvalidProgressError, updateProgress } from "./progress-store.ts";
 
 export type AppOptions = {
   /** Абсолютный путь к папке с курсами. */
@@ -23,6 +36,7 @@ export type AppOptions = {
 
 const CourseParams = z.object({ id: Slug });
 const StepParams = z.object({ id: Slug, subtopic: Slug, step: StepId });
+const AttemptParams = z.object({ id: Slug, index: z.coerce.number().int().min(0) });
 
 const fail = (c: Context, status: 400 | 404 | 422, body: ApiError) => c.json(body, status);
 
@@ -32,6 +46,30 @@ function parseParams<T extends z.ZodType>(c: Context, schema: T): z.infer<T> | R
   if (res.success) return res.data;
   const issues: ApiIssue[] = res.error.issues.map((i) => ({ path: i.path, message: i.message }));
   return fail(c, 400, { error: "некорректные параметры", issues });
+}
+
+/** Тело запроса: JSON, проверенный схемой. Иначе 400. */
+async function parseBody<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T> | Response> {
+  let raw: unknown;
+  try {
+    raw = await c.req.json();
+  } catch {
+    return fail(c, 400, { error: "тело запроса — не JSON" });
+  }
+  const res = schema.safeParse(raw);
+  if (res.success) return res.data;
+  const issues: ApiIssue[] = res.error.issues.map((i) => ({ path: i.path, message: i.message }));
+  return fail(c, 400, { error: "некорректное тело запроса", issues });
+}
+
+/** Ошибки чтения файлов урока — как HTTP-ответы. */
+class HttpFail extends Error {
+  constructor(
+    readonly status: 404 | 422,
+    readonly body: ApiError,
+  ) {
+    super(body.error);
+  }
 }
 
 export function createApp({ learningDir, staticDir }: AppOptions) {
@@ -81,6 +119,81 @@ export function createApp({ learningDir, staticDir }: AppOptions) {
     return res.reason === "missing"
       ? fail(c, 404, { error: `шаг ${p.id}/${p.subtopic}/${p.step} не найден` })
       : fail(c, 422, { error: `${label} не прошёл схему`, issues: res.issues });
+  });
+
+  /* ---------------- Запись прогресса ---------------- */
+
+  const courseDir = (id: string) => join(learningDir, id);
+
+  async function loadCourse(id: string) {
+    const res = await readJson(join(courseDir(id), "course.json"), Course, "course.json");
+    if (res.ok) return res.data;
+    if (res.reason === "missing") throw new HttpFail(404, { error: `курс «${id}» не найден` });
+    throw new HttpFail(422, { error: "course.json не прошёл схему", issues: res.issues });
+  }
+
+  async function loadStep(id: string, subtopic: string, step: string) {
+    const label = `${subtopic}/${step}.json`;
+    const res = await readJson(join(courseDir(id), subtopic, `${step}.json`), Step, label);
+    if (res.ok) return res.data;
+    if (res.reason === "missing") throw new HttpFail(404, { error: `шаг ${id}/${subtopic}/${step} не найден` });
+    throw new HttpFail(422, { error: `${label} не прошёл схему`, issues: res.issues });
+  }
+
+  /** Общая обёртка: курс существует, изменение по очереди, ошибки → 404/422. */
+  async function write(c: Context, id: string, change: Parameters<typeof updateProgress>[2]) {
+    try {
+      await loadCourse(id);
+      return c.json<Progress>(await updateProgress(courseDir(id), id, change));
+    } catch (e) {
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
+      if (e instanceof ProgressError) return fail(c, e.status, { error: e.message });
+      if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
+      throw e;
+    }
+  }
+
+  api.patch("/courses/:id/progress/steps/:subtopic/:step", async (c) => {
+    const p = parseParams(c, StepParams);
+    if (p instanceof Response) return p;
+    const body = await parseBody(c, StepProgressPatchBody);
+    if (body instanceof Response) return body;
+    return write(c, p.id, async (progress) =>
+      applyStepPatch(progress, await loadStep(p.id, p.subtopic, p.step), body, new Date()),
+    );
+  });
+
+  api.post("/courses/:id/progress/steps/:subtopic/:step/quiz", async (c) => {
+    const p = parseParams(c, StepParams);
+    if (p instanceof Response) return p;
+    const body = await parseBody(c, QuizSubmissionBody);
+    if (body instanceof Response) return body;
+    return write(c, p.id, async (progress) =>
+      applyQuizSubmission(progress, await loadStep(p.id, p.subtopic, p.step), body, new Date()),
+    );
+  });
+
+  api.patch("/courses/:id/progress/attempts/:index", async (c) => {
+    const p = parseParams(c, AttemptParams);
+    if (p instanceof Response) return p;
+    const body = await parseBody(c, SelfRubricPatchBody);
+    if (body instanceof Response) return body;
+    return write(c, p.id, async (progress) => {
+      const { subtopic, step } = attemptStepKey(progress, p.index);
+      return applySelfRubric(progress, p.index, await loadStep(p.id, subtopic, step), body);
+    });
+  });
+
+  api.post("/courses/:id/progress/questions", async (c) => {
+    const p = parseParams(c, CourseParams);
+    if (p instanceof Response) return p;
+    const body = await parseBody(c, LearnerQuestionBody);
+    if (body instanceof Response) return body;
+    const [subtopic = "", step = ""] = body.step.split("/");
+    return write(c, p.id, async (progress) => {
+      await loadStep(p.id, subtopic, step);
+      return applyLearnerQuestion(progress, body, new Date());
+    });
   });
 
   app.route("/api", api);
