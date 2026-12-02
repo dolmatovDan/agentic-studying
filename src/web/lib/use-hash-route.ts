@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
  * Роутинг на hash:
  * - `#/` — список курсов;
  * - `#/courses/<id>` — план курса;
- * - `#/courses/<id>/steps/<подтема>/<шаг>` — плеер шага.
+ * - `#/courses/<id>/steps/<подтема>/<шаг>` — плеер шага;
+ * - `#/stats` — статистика.
  */
 export type Route =
   | { name: "home" }
+  | { name: "stats" }
   | { name: "course"; courseId: string }
   | { name: "step"; courseId: string; subtopic: string; step: string };
 
@@ -22,6 +24,7 @@ function decode(part: string): string | undefined {
 /** Разбирает `location.hash`. Всё нераспознанное — список курсов. */
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decode);
+  if (parts.length === 1 && parts[0] === "stats") return { name: "stats" };
   if (parts.some((p) => p === undefined) || parts[0] !== "courses" || !parts[1]) return { name: "home" };
   const courseId = parts[1] as string;
   if (parts.length === 2) return { name: "course", courseId };
@@ -42,6 +45,7 @@ export function useHashRoute(): Route {
 }
 
 export const homeHref = () => "#/";
+export const statsHref = () => "#/stats";
 export const courseHref = (id: string) => `#/courses/${encodeURIComponent(id)}`;
 export const stepHref = (id: string, subtopic: string, step: string) =>
   `${courseHref(id)}/steps/${encodeURIComponent(subtopic)}/${encodeURIComponent(step)}`;

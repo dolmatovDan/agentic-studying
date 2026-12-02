@@ -6,8 +6,10 @@
  * в его файлы); новые курсы создаются тоже по одному.
  */
 import { randomUUID } from "node:crypto";
+import { appendFile, mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
 import { z } from "zod";
-import type { AgentEvent, AgentJob, AgentJobRequest } from "../../lib/api.ts";
+import type { AgentEvent, AgentJob, AgentJobRequest, AgentUsageRecord } from "../../lib/api.ts";
 import { Slug, StepKey } from "../../schema/index.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
@@ -89,6 +91,11 @@ export type JobManagerOptions = {
   now?: () => Date;
   /** Сколько завершённых задач держать в памяти. */
   keep?: number;
+  /**
+   * JSONL-файл, куда дописывается строка {at, kind, course, status, costUsd} по каждой
+   * завершённой задаче (для статистики трат). Без него расход не сохраняется.
+   */
+  usageFile?: string;
 };
 
 export class JobManager {
@@ -175,7 +182,7 @@ export class JobManager {
           if (!abort.signal.aborted) job.error = e instanceof Error ? e.message : String(e);
         },
       )
-      .finally(() => {
+      .finally(async () => {
         if (req.kind === "new-course" && this.opts.courseIds) {
           job.course = this.opts.courseIds().find((id) => !before.has(id));
         }
@@ -184,6 +191,7 @@ export class JobManager {
         this.emit(job.id, { type: "job", job: this.snapshot(job) });
         this.listeners.delete(job.id);
         this.prune();
+        await this.recordUsage(job);
       });
     this.done.set(job.id, run);
     return this.snapshot(job);
@@ -228,6 +236,25 @@ export class JobManager {
   /** Для тестов: дождаться окончания задачи. */
   async settled(id: string) {
     await this.done.get(id);
+  }
+
+  /** Дописать строку о завершённой задаче в usageFile. Ошибка записи задачу не ломает. */
+  private async recordUsage(job: AgentJob) {
+    const file = this.opts.usageFile;
+    if (!file) return;
+    const line: AgentUsageRecord = {
+      at: job.finishedAt ?? this.now(),
+      kind: job.kind,
+      ...(job.course ? { course: job.course } : {}),
+      status: job.status,
+      ...(job.costUsd === undefined ? {} : { costUsd: job.costUsd }),
+    };
+    try {
+      await mkdir(dirname(file), { recursive: true });
+      await appendFile(file, `${JSON.stringify(line)}\n`);
+    } catch (e) {
+      console.warn(`⚠ не удалось записать расход агента в ${file}: ${(e as Error).message}`);
+    }
   }
 
   private emit(id: string, msg: Parameters<Listener>[0]) {

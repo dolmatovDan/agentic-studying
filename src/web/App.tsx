@@ -2,6 +2,7 @@ import { CourseList } from "./components/CourseList.tsx";
 import { CoursePlan } from "./components/CoursePlan.tsx";
 import { NewCourse } from "./components/NewCourse.tsx";
 import { StepPlayer } from "./components/player/StepPlayer.tsx";
+import { StatsPage } from "./components/StatsPage.tsx";
 import { homeHref, useHashRoute } from "./lib/use-hash-route.ts";
 
 export function App() {
@@ -18,18 +19,18 @@ export function App() {
         <a href={homeHref()} className="font-semibold text-text">
           agentic-studying
         </a>
-        {courseId && (
+        {(courseId || route.name === "stats") && (
           <>
             <span className="opacity-50">/</span>
-            <span>{courseId}</span>
+            <span>{courseId ?? "статистика"}</span>
           </>
         )}
       </header>
       <aside className="overflow-y-auto border-r border-line bg-surface px-4 py-5">
-        <CourseList activeId={courseId} />
+        <CourseList activeId={courseId} statsActive={route.name === "stats"} />
       </aside>
       <main className="overflow-y-auto px-10 py-8">
-        {courseId ? <CoursePlan courseId={courseId} /> : <NewCourse />}
+        {courseId ? <CoursePlan courseId={courseId} /> : route.name === "stats" ? <StatsPage /> : <NewCourse />}
       </main>
     </div>
   );

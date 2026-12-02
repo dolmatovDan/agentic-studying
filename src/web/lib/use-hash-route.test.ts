@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { courseHref, parseRoute, stepHref } from "./use-hash-route.ts";
+import { courseHref, parseRoute, statsHref, stepHref } from "./use-hash-route.ts";
 
 describe("parseRoute", () => {
   it("список курсов", () => {
     expect(parseRoute("")).toEqual({ name: "home" });
     expect(parseRoute("#/")).toEqual({ name: "home" });
     expect(parseRoute("#/whatever")).toEqual({ name: "home" });
+  });
+
+  it("статистика", () => {
+    expect(parseRoute(statsHref())).toEqual({ name: "stats" });
+    expect(parseRoute("#/stats/")).toEqual({ name: "stats" });
+    expect(parseRoute("#/stats/x")).toEqual({ name: "home" });
   });
 
   it("план курса", () => {

@@ -36,6 +36,9 @@ if (!existsSync(learningDir)) console.warn(`⚠ LEARNING_DIR не существ
 if (staticDir && !existsSync(staticDir))
   console.warn(`⚠ нет собранного фронтенда в ${staticDir} — сначала npm run build`);
 
+/** Расход агента по задачам — в папке приложения, не в vault. */
+const usageFile = join(appDir, ".data", "agent-usage.jsonl");
+
 const expand = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : resolve(p));
 const model = process.env.AGENT_MODEL || "claude-opus-5-5";
 const { source, reason } = await findCredentials(process.env);
@@ -45,6 +48,7 @@ const status: AgentStatusResponse = source
 const jobs = source
   ? new JobManager({
       courseIds: () => listCourseIds(learningDir),
+      usageFile,
       runner: createSdkRunner({
         learningDir,
         appDir,
@@ -58,6 +62,6 @@ const jobs = source
   : undefined;
 console.log(source ? `агент: ${model}, ${source.label}` : `⚠ агент выключен: ${reason}`);
 
-serve({ fetch: createApp({ learningDir, staticDir, agent: { jobs, status } }).fetch, port }, (info) => {
+serve({ fetch: createApp({ learningDir, staticDir, agent: { jobs, status }, usageFile }).fetch, port }, (info) => {
   console.log(`API: http://localhost:${info.port}/api  (курсы из ${learningDir})`);
 });

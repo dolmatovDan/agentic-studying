@@ -3,11 +3,11 @@ import { Button } from "@/components/ui/button.tsx";
 import { api } from "@/lib/api.ts";
 import { onCoursesChanged } from "@/lib/courses-events.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
-import { courseHref, homeHref } from "@/lib/use-hash-route.ts";
+import { courseHref, homeHref, statsHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 
-export function CourseList({ activeId }: { activeId: string | undefined }) {
+export function CourseList({ activeId, statsActive }: { activeId: string | undefined; statsActive?: boolean }) {
   const [state, reload] = useFetch(api.courses, []);
   useEffect(() => onCoursesChanged(reload), [reload]);
 
@@ -25,9 +25,20 @@ export function CourseList({ activeId }: { activeId: string | undefined }) {
       {state.status === "ok" && (
         <>
           {state.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
-          <a href={homeHref()} className="mb-2 block rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
-            + Новый курс
-          </a>
+          <div className="mb-2 flex items-center gap-1">
+            <a href={homeHref()} className="flex-1 rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
+              + Новый курс
+            </a>
+            <a
+              href={statsHref()}
+              className={cn(
+                "rounded-lg p-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-text",
+                statsActive && "bg-accent-soft text-text hover:bg-accent-soft",
+              )}
+            >
+              Статистика
+            </a>
+          </div>
           <ul className="grid gap-1">
             {state.data.courses.map((c) => (
               <li key={c.id}>

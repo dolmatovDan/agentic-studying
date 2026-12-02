@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { describe as describeJob, JobConflict, JobManager, type Runner } from "./jobs.ts";
 
@@ -50,6 +53,26 @@ describe("JobManager", () => {
     expect(seen).toEqual(["читаю course.json", "job:done"]);
     expect(m.get(job.id)).toMatchObject({ status: "done", result: "готово", costUsd: 0.42, course: "git" });
     expect(m.get(job.id)?.events).toHaveLength(1);
+  });
+
+  it("дописывает расход завершённых задач в usageFile", async () => {
+    const { runner, runs } = controllable();
+    const usageFile = join(mkdtempSync(join(tmpdir(), "usage-")), "nested", "agent-usage.jsonl");
+    const m = new JobManager({ runner, usageFile, now: () => new Date("2026-12-02T10:00:00Z") });
+    const a = m.start({ kind: "next-step", course: "git" });
+    const b = m.start({ kind: "review", course: "solana" });
+    runs[0]?.finish();
+    await m.settled(a.id);
+    runs[1]?.fail("упал");
+    await m.settled(b.id);
+    const lines = readFileSync(usageFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(lines).toEqual([
+      { at: "2026-12-02T10:00:00.000Z", kind: "next-step", course: "git", status: "done", costUsd: 0.42 },
+      { at: "2026-12-02T10:00:00.000Z", kind: "review", course: "solana", status: "error" },
+    ]);
   });
 
   it("одна задача на курс", async () => {
