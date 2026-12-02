@@ -1,13 +1,20 @@
 import { CourseList } from "./components/CourseList.tsx";
 import { CoursePlan } from "./components/CoursePlan.tsx";
-import { useHashRoute } from "./lib/use-hash-route.ts";
+import { StepPlayer } from "./components/player/StepPlayer.tsx";
+import { homeHref, useHashRoute } from "./lib/use-hash-route.ts";
 
 export function App() {
-  const { courseId } = useHashRoute();
+  const route = useHashRoute();
+
+  if (route.name === "step") {
+    return <StepPlayer courseId={route.courseId} subtopic={route.subtopic} step={route.step} />;
+  }
+
+  const courseId = route.name === "course" ? route.courseId : undefined;
   return (
     <div className="grid h-full grid-cols-[280px_1fr] grid-rows-[auto_1fr]">
       <header className="col-span-full flex items-center gap-4 border-b border-line bg-surface px-5 py-3 text-sm text-muted">
-        <a href="#/" className="font-semibold text-text">
+        <a href={homeHref()} className="font-semibold text-text">
           agentic-studying
         </a>
         {courseId && (
