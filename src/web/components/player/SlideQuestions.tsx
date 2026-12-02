@@ -72,20 +72,23 @@ export function SlideQuestions({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={listRef} className="relative grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-5 py-4">
+      <div
+        ref={listRef}
+        className="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-x-hidden overflow-y-auto px-5 py-4"
+      >
         {items.length === 0 && (
           <p className="text-sm leading-relaxed text-muted">
             Вопросов по слайду {slide + 1} пока нет. Спроси, что непонятно — ответ появится здесь.
           </p>
         )}
         {items.map(({ q, index }) => (
-          <div key={q.at + q.text}>
-            <div className="text-[15px] font-medium">
+          <div key={q.at + q.text} className="min-w-0">
+            <div className="text-[15px] font-medium [overflow-wrap:anywhere]">
               <span className="mr-2 text-accent">?</span>
               {q.text}
             </div>
             {q.answer ? (
-              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[14.5px] leading-relaxed">
+              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft min-w-0 px-3.5 py-2.5 text-[14.5px] leading-relaxed [overflow-wrap:anywhere]">
                 <Markdown>{q.answer}</Markdown>
               </div>
             ) : (
