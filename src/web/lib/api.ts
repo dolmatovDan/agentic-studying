@@ -1,4 +1,7 @@
 import type {
+  AgentJob,
+  AgentJobRequest,
+  AgentStatusResponse,
   ApiError,
   CourseDetailResponse,
   CourseListResponse,
@@ -19,13 +22,13 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: { method: string; body: unknown }): Promise<T> {
+async function request<T>(path: string, init?: { method: string; body?: unknown }): Promise<T> {
   const res = await fetch(
     `/api${path}`,
     init && {
       method: init.method,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(init.body),
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
     },
   );
   if (!res.ok) {
@@ -52,4 +55,11 @@ export const api = {
     request<Progress>(`${c(id)}/progress/attempts/${attemptIndex}`, { method: "PATCH", body }),
   askQuestion: (id: string, body: LearnerQuestionInput) =>
     request<Progress>(`${c(id)}/progress/questions`, { method: "POST", body }),
+
+  // Агент — контракт в src/lib/api.ts.
+  agentStatus: () => get<AgentStatusResponse>("/agent/status"),
+  agentJobs: (course?: string) =>
+    get<AgentJob[]>(`/agent/jobs${course ? `?course=${encodeURIComponent(course)}` : ""}`),
+  startJob: (body: AgentJobRequest) => request<AgentJob>("/agent/jobs", { method: "POST", body }),
+  cancelJob: (id: string) => request<AgentJob>(`/agent/jobs/${id}`, { method: "DELETE" }),
 };

@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Attempt, Progress, Question, Step } from "../../../schema/index.ts";
 import { api } from "../../lib/api.ts";
+import { useAgentJob, useAgentStatus } from "../../lib/use-agent-job.ts";
 import { cn } from "../../lib/utils.ts";
+import { AgentJobPanel } from "../AgentJobPanel.tsx";
 import { Markdown } from "../content/Markdown.tsx";
 import { hasAttempts, lastAttempts, plural, type ReviewedQuestion, summarize } from "./quiz-data.ts";
 
@@ -234,6 +236,8 @@ function ReviewScreen({
         <Stat value={String(s.sureWrong)} label="«уверен, но ошибся» → в повторение первым делом" />
       </div>
 
+      <ReviewAgent courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
+
       {items.map((item, qi) => (
         <QuestionBlock key={item.question.id}>
           {item.question.origin && (
@@ -377,6 +381,48 @@ function OpenReview({
 }
 
 /** Вопросы ученика по этому шагу и ответы на них из /review. */
+/** «Проверить сейчас»: /review через агента прямо с экрана разбора. */
+function ReviewAgent({
+  courseId,
+  step,
+  progress,
+  onProgress,
+}: {
+  courseId: string;
+  step: Step;
+  progress: Progress;
+  onProgress: (p: Progress) => void;
+}) {
+  const status = useAgentStatus();
+  const agent = useAgentJob({
+    course: courseId,
+    kinds: ["review"],
+    onDone: async () => onProgress((await api.course(courseId)).progress),
+  });
+  const key = `${step.subtopic}/${step.id}`;
+  const waiting =
+    lastAttempts(progress, step).filter((i) => i.attempt?.result === "pending").length +
+    progress.questions.filter((q) => q.step === key && !q.answer).length;
+
+  if (agent.job) {
+    return (
+      <div className="mb-5">
+        <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />
+      </div>
+    );
+  }
+  if (!status?.configured || waiting === 0) return null;
+  return (
+    <div className="mb-5 flex items-center gap-3 rounded-lg border border-warn/40 bg-warn-soft px-4 py-3 text-[15px]">
+      <span className="flex-1">Открытые ответы и вопросы ждут проверки: {waiting}.</span>
+      <SecondaryButton onClick={() => agent.start({ kind: "review", course: courseId })}>
+        Проверить сейчас
+      </SecondaryButton>
+      {agent.error && <ErrorNote>{agent.error}</ErrorNote>}
+    </div>
+  );
+}
+
 function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }) {
   const key = `${step.subtopic}/${step.id}`;
   const qs = progress.questions.filter((q) => q.step === key);

@@ -2,8 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import type {
+  AgentJob,
+  AgentStatusResponse,
   ApiError,
   ApiIssue,
   CourseDetailResponse,
@@ -12,6 +15,7 @@ import type {
   StepResponse,
 } from "../lib/api.ts";
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import { AgentJobRequestBody, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
   applyLearnerQuestion,
@@ -32,13 +36,15 @@ export type AppOptions = {
   learningDir: string;
   /** Папка собранного фронтенда. Если задана — сервер отдаёт его (режим `npm start`). */
   staticDir?: string;
+  /** Агент (Claude Agent SDK). Без него ручки /api/agent отвечают «не настроен». */
+  agent?: { jobs?: JobManager; status: AgentStatusResponse };
 };
 
 const CourseParams = z.object({ id: Slug });
 const StepParams = z.object({ id: Slug, subtopic: Slug, step: StepId });
 const AttemptParams = z.object({ id: Slug, index: z.coerce.number().int().min(0) });
 
-const fail = (c: Context, status: 400 | 404 | 422, body: ApiError) => c.json(body, status);
+const fail = (c: Context, status: 400 | 404 | 409 | 422 | 503, body: ApiError) => c.json(body, status);
 
 /** Параметры пути проверяются схемой до обращения к файловой системе — это и есть защита от path traversal. */
 function parseParams<T extends z.ZodType>(c: Context, schema: T): z.infer<T> | Response {
@@ -72,7 +78,7 @@ class HttpFail extends Error {
   }
 }
 
-export function createApp({ learningDir, staticDir }: AppOptions) {
+export function createApp({ learningDir, staticDir, agent }: AppOptions) {
   const app = new Hono();
   const api = new Hono();
 
@@ -193,6 +199,86 @@ export function createApp({ learningDir, staticDir }: AppOptions) {
     return write(c, p.id, async (progress) => {
       await loadStep(p.id, subtopic, step);
       return applyLearnerQuestion(progress, body, new Date());
+    });
+  });
+
+  /* ---------------- Агент ---------------- */
+
+  const agentStatus: AgentStatusResponse = agent?.status ?? {
+    configured: false,
+    model: "",
+    reason: "агент не подключён",
+  };
+  api.get("/agent/status", (c) => c.json<AgentStatusResponse>(agentStatus));
+
+  api.get("/agent/jobs", (c) => {
+    const course = c.req.query("course");
+    return c.json<AgentJob[]>(agent?.jobs?.list({ course }) ?? []);
+  });
+
+  api.post("/agent/jobs", async (c) => {
+    const jobs = agent?.jobs;
+    if (!jobs) return fail(c, 503, { error: agentStatus.reason ?? "агент не настроен" });
+    const body = await parseBody(c, AgentJobRequestBody);
+    if (body instanceof Response) return body;
+    if (body.kind !== "new-course" && !existsSync(join(courseDir(body.course), "course.json"))) {
+      return fail(c, 404, { error: `курс «${body.course}» не найден` });
+    }
+    try {
+      return c.json<AgentJob>(jobs.start(body), 202);
+    } catch (e) {
+      if (e instanceof JobConflict) return fail(c, 409, { error: e.message });
+      throw e;
+    }
+  });
+
+  api.get("/agent/jobs/:jobId", (c) => {
+    const job = agent?.jobs?.get(c.req.param("jobId"));
+    return job ? c.json<AgentJob>(job) : fail(c, 404, { error: "нет такой задачи" });
+  });
+
+  api.delete("/agent/jobs/:jobId", (c) => {
+    const id = c.req.param("jobId");
+    const jobs = agent?.jobs;
+    if (!jobs?.get(id)) return fail(c, 404, { error: "нет такой задачи" });
+    jobs.cancel(id);
+    return c.json<AgentJob>(jobs.get(id) as AgentJob);
+  });
+
+  api.get("/agent/jobs/:jobId/events", (c) => {
+    const jobs = agent?.jobs;
+    const id = c.req.param("jobId");
+    const job = jobs?.get(id);
+    if (!jobs || !job) return fail(c, 404, { error: "нет такой задачи" });
+    return streamSSE(c, async (stream) => {
+      // Подписка и снимок — синхронно подряд: между ними событий быть не может.
+      const queue: { event: string; data: string }[] = [];
+      let wake: (() => void) | undefined;
+      let closed = false;
+      const off = jobs.subscribe(id, (msg) => {
+        queue.push({ event: msg.type, data: JSON.stringify(msg.type === "job" ? msg.job : msg.event) });
+        if (msg.type === "job") closed = true;
+        wake?.();
+      });
+      const snapshot = jobs.get(id) as AgentJob;
+      if (snapshot.status !== "running") closed = true;
+      stream.onAbort(() => {
+        closed = true;
+        wake?.();
+      });
+      try {
+        await stream.writeSSE({ event: "job", data: JSON.stringify(snapshot) });
+        while (true) {
+          while (queue.length) await stream.writeSSE(queue.shift() as { event: string; data: string });
+          if (closed) break;
+          await new Promise<void>((r) => {
+            wake = r;
+          });
+          wake = undefined;
+        }
+      } finally {
+        off();
+      }
     });
   });
 

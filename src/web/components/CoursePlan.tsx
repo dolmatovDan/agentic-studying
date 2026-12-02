@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { api } from "@/lib/api.ts";
+import { notifyCoursesChanged } from "@/lib/courses-events.ts";
+import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
-import type { Progress } from "../../schema/index.ts";
+import type { Course, Progress } from "../../schema/index.ts";
+import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 
 type StepStatus = "done" | "in_progress" | "not_started" | "not_generated";
@@ -21,7 +25,7 @@ function stepStatus(key: string, generated: Set<string>, progress: Progress): St
 }
 
 export function CoursePlan({ courseId }: { courseId: string }) {
-  const [state] = useFetch(() => api.course(courseId), [courseId]);
+  const [state, reload] = useFetch(() => api.course(courseId), [courseId]);
 
   if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
   if (state.status === "error") return <ErrorBox error={state.error} />;
@@ -56,12 +60,15 @@ export function CoursePlan({ courseId }: { courseId: string }) {
         </section>
       )}
 
-      {nextToGenerate && (
-        <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
-          Следующий шаг <b>«{nextToGenerate.step.title}»</b> ещё не сгенерирован. Запусти в Claude Code:{" "}
-          <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">/lesson {course.id}</code>
-        </div>
-      )}
+      <CourseAgent
+        course={course}
+        progress={progress}
+        nextTitle={nextToGenerate?.step.title}
+        onChanged={() => {
+          reload();
+          notifyCoursesChanged();
+        }}
+      />
 
       {course.subtopics.map((sub) => (
         <section key={sub.id} className="mt-8 rounded-xl bg-surface p-5 shadow-studio">
@@ -128,5 +135,91 @@ function StatusPill({ status }: { status: StepStatus }) {
     >
       {STATUS_LABEL[status]}
     </span>
+  );
+}
+
+/** Кнопки агента на странице курса: следующий шаг, разбор ответов, новая цель. */
+function CourseAgent({
+  course,
+  progress,
+  nextTitle,
+  onChanged,
+}: {
+  course: Course;
+  progress: Progress;
+  nextTitle: string | undefined;
+  onChanged: () => void;
+}) {
+  const status = useAgentStatus();
+  const agent = useAgentJob({ course: course.id, kinds: ["next-step", "add-goal", "review"], onDone: onChanged });
+  const [goal, setGoal] = useState("");
+  const toReview =
+    progress.attempts.filter((a) => a.result === "pending").length + progress.questions.filter((q) => !q.answer).length;
+
+  if (agent.job) {
+    return (
+      <div className="mt-6">
+        <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />
+      </div>
+    );
+  }
+
+  if (!status?.configured) {
+    return nextTitle ? (
+      <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
+        Следующий шаг <b>«{nextTitle}»</b> ещё не сгенерирован. Запусти в Claude Code:{" "}
+        <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">/lesson {course.id}</code>
+        {status?.reason && <div className="mt-1 text-muted">Кнопкой из плеера — когда {status.reason}.</div>}
+      </div>
+    ) : null;
+  }
+
+  const btn = "rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50";
+  const btn2 =
+    "rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium hover:bg-surface-2 disabled:opacity-50";
+
+  return (
+    <div className="mt-6 grid gap-3 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        {nextTitle ? (
+          <>
+            <span className="flex-1">
+              Следующий шаг <b>«{nextTitle}»</b> ещё не сгенерирован.
+            </span>
+            <button type="button" className={btn} onClick={() => agent.start({ kind: "next-step", course: course.id })}>
+              Сгенерировать шаг
+            </button>
+          </>
+        ) : (
+          <span className="flex-1">Все шаги плана сгенерированы.</span>
+        )}
+        {toReview > 0 && (
+          <button type="button" className={btn2} onClick={() => agent.start({ kind: "review", course: course.id })}>
+            Проверить ответы ({toReview})
+          </button>
+        )}
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!goal.trim()) return;
+          agent.start({ kind: "add-goal", course: course.id, goal: goal.trim() });
+          setGoal("");
+        }}
+      >
+        <input
+          className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 focus:border-accent focus:outline-none"
+          placeholder="Хочу ещё разобраться в…"
+          value={goal}
+          onChange={(e) => setGoal(e.target.value)}
+        />
+        <button type="submit" className={btn2} disabled={goal.trim().length < 2}>
+          Добавить цель
+        </button>
+      </form>
+      {agent.error && <p className="text-bad">{agent.error}</p>}
+      <p className="text-xs text-muted">Агент: {status.model}, оплата с API-ключа.</p>
+    </div>
   );
 }

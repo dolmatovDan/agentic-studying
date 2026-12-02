@@ -74,3 +74,57 @@ export type SelfRubricPatch = { selfRubric: number[] };
  * Вопрос ученика по шагу; ответ позже допишет /review.
  */
 export type LearnerQuestionInput = { step: string; text: string };
+
+/* ================================================================
+   Агент (Claude Agent SDK): генерация уроков и разбор ответов из плеера.
+   ================================================================ */
+
+export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review";
+
+/** `POST /api/agent/jobs` */
+export type AgentJobRequest =
+  | { kind: "next-step"; course: string }
+  | { kind: "new-course"; topic: string; goals?: string[] }
+  | { kind: "add-goal"; course: string; goal: string }
+  | { kind: "review"; course: string };
+
+export type AgentEvent = {
+  at: string;
+  /** text — что агент пишет; tool — какой инструмент вызвал; info — служебное; error — ошибка. */
+  type: "text" | "tool" | "info" | "error";
+  text: string;
+};
+
+export type AgentJobStatus = "running" | "done" | "error" | "cancelled";
+
+export type AgentJob = {
+  id: string;
+  kind: AgentJobKind;
+  /** Курс, с которым работает задача. Для new-course — появляется после создания. */
+  course?: string;
+  title: string;
+  status: AgentJobStatus;
+  startedAt: string;
+  finishedAt?: string;
+  /** Оценка стоимости по данным SDK, в долларах. */
+  costUsd?: number;
+  /** Итоговый отчёт агента (markdown). */
+  result?: string;
+  error?: string;
+  events: AgentEvent[];
+};
+
+/** `GET /api/agent/status` */
+export type AgentStatusResponse = {
+  configured: boolean;
+  model: string;
+  /** Почему агент недоступен (нет ключа и т.п.). */
+  reason?: string;
+};
+
+/**
+ * `GET /api/agent/jobs/:id/events` — Server-Sent Events:
+ *   event: job    data: AgentJob (снимок целиком — первым сообщением и при смене статуса)
+ *   event: event  data: AgentEvent (новая строка лога)
+ */
+export type AgentSseEvent = "job" | "event";

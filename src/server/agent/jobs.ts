@@ -1,0 +1,197 @@
+/**
+ * Задачи агента: запуск, лог событий, подписка, отмена. Сам агент — за интерфейсом
+ * `Runner` (боевой — sdk-runner.ts, в тестах — подделка).
+ *
+ * Правило: по одному курсу одновременно идёт не больше одной задачи (агент пишет
+ * в его файлы); новые курсы создаются тоже по одному.
+ */
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import type { AgentEvent, AgentJob, AgentJobRequest } from "../../lib/api.ts";
+import { Slug } from "../../schema/index.ts";
+
+const Text = (max: number) => z.string().trim().min(2).max(max);
+
+export const AgentJobRequestBody = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("next-step"), course: Slug }),
+  z.strictObject({
+    kind: z.literal("new-course"),
+    topic: Text(500),
+    goals: z.array(Text(300)).max(10).optional(),
+  }),
+  z.strictObject({ kind: z.literal("add-goal"), course: Slug, goal: Text(500) }),
+  z.strictObject({ kind: z.literal("review"), course: Slug }),
+]) satisfies z.ZodType<AgentJobRequest>;
+
+export type RunSpec = {
+  prompt: string;
+  effort: "low" | "medium" | "high";
+  signal: AbortSignal;
+  onEvent: (e: Omit<AgentEvent, "at">) => void;
+};
+export type RunResult = { result: string; costUsd?: number };
+/** Запускает агента; бросает исключение при ошибке. */
+export type Runner = (spec: RunSpec) => Promise<RunResult>;
+
+export class JobConflict extends Error {}
+
+/** Как превратить запрос из плеера в промпт для агента (скилы /lesson и /review). */
+export function describe(req: AgentJobRequest): { title: string; prompt: string; effort: RunSpec["effort"] } {
+  switch (req.kind) {
+    case "next-step":
+      return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high" };
+    case "add-goal":
+      return {
+        title: "Новая цель",
+        prompt: `/lesson ${req.course} хочу ещё разобраться в: ${req.goal}`,
+        effort: "high",
+      };
+    case "new-course": {
+      const goals = req.goals?.length
+        ? `\n\nЧто хочу уметь в итоге:\n${req.goals.map((g) => `- ${g}`).join("\n")}`
+        : "";
+      return { title: `Новый курс: ${req.topic}`, prompt: `/lesson ${req.topic}${goals}`, effort: "high" };
+    }
+    case "review":
+      return { title: "Разбор ответов", prompt: `/review ${req.course}`, effort: "medium" };
+  }
+}
+
+type Listener = (msg: { type: "job"; job: AgentJob } | { type: "event"; event: AgentEvent }) => void;
+
+export type JobManagerOptions = {
+  runner: Runner;
+  /** Список курсов — чтобы понять, какой курс создала задача new-course. */
+  courseIds?: () => string[];
+  now?: () => Date;
+  /** Сколько завершённых задач держать в памяти. */
+  keep?: number;
+};
+
+export class JobManager {
+  private jobs = new Map<string, AgentJob>();
+  private aborts = new Map<string, AbortController>();
+  private listeners = new Map<string, Set<Listener>>();
+  private done = new Map<string, Promise<void>>();
+
+  constructor(private opts: JobManagerOptions) {}
+
+  private now() {
+    return (this.opts.now?.() ?? new Date()).toISOString();
+  }
+
+  private lockKey(req: AgentJobRequest) {
+    return req.kind === "new-course" ? "#new-course" : req.course;
+  }
+
+  private running(key: string) {
+    return [...this.jobs.values()].find(
+      (j) => j.status === "running" && (j.kind === "new-course" ? "#new-course" : j.course) === key,
+    );
+  }
+
+  start(req: AgentJobRequest): AgentJob {
+    const busy = this.running(this.lockKey(req));
+    if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+
+    const { title, prompt, effort } = describe(req);
+    const job: AgentJob = {
+      id: randomUUID(),
+      kind: req.kind,
+      course: req.kind === "new-course" ? undefined : req.course,
+      title,
+      status: "running",
+      startedAt: this.now(),
+      events: [],
+    };
+    this.jobs.set(job.id, job);
+    const abort = new AbortController();
+    this.aborts.set(job.id, abort);
+    const before = new Set(this.opts.courseIds?.() ?? []);
+
+    const run = this.opts
+      .runner({
+        prompt,
+        effort,
+        signal: abort.signal,
+        onEvent: (e) => {
+          const event = { ...e, at: this.now() };
+          job.events.push(event);
+          this.emit(job.id, { type: "event", event });
+        },
+      })
+      .then(
+        (r) => {
+          job.result = r.result;
+          job.costUsd = r.costUsd;
+          job.status = abort.signal.aborted ? "cancelled" : "done";
+        },
+        (e: unknown) => {
+          job.status = abort.signal.aborted ? "cancelled" : "error";
+          if (!abort.signal.aborted) job.error = e instanceof Error ? e.message : String(e);
+        },
+      )
+      .finally(() => {
+        if (req.kind === "new-course" && this.opts.courseIds) {
+          job.course = this.opts.courseIds().find((id) => !before.has(id));
+        }
+        job.finishedAt = this.now();
+        this.aborts.delete(job.id);
+        this.emit(job.id, { type: "job", job: this.snapshot(job) });
+        this.listeners.delete(job.id);
+        this.prune();
+      });
+    this.done.set(job.id, run);
+    return this.snapshot(job);
+  }
+
+  get(id: string): AgentJob | undefined {
+    const j = this.jobs.get(id);
+    return j && this.snapshot(j);
+  }
+
+  /** Последние задачи, новые первыми. */
+  list(filter: { course?: string } = {}): AgentJob[] {
+    return [...this.jobs.values()]
+      .filter((j) => !filter.course || j.course === filter.course)
+      .reverse()
+      .map((j) => this.snapshot(j));
+  }
+
+  cancel(id: string): boolean {
+    const a = this.aborts.get(id);
+    if (!a) return false;
+    a.abort();
+    return true;
+  }
+
+  /** Подписка на задачу. Возвращает отписку. Для завершённой задачи слушатель не вызывается. */
+  subscribe(id: string, l: Listener): () => void {
+    const set = this.listeners.get(id) ?? new Set();
+    set.add(l);
+    this.listeners.set(id, set);
+    return () => set.delete(l);
+  }
+
+  /** Для тестов: дождаться окончания задачи. */
+  async settled(id: string) {
+    await this.done.get(id);
+  }
+
+  private emit(id: string, msg: Parameters<Listener>[0]) {
+    for (const l of this.listeners.get(id) ?? []) l(msg);
+  }
+
+  private snapshot(j: AgentJob): AgentJob {
+    return { ...j, events: [...j.events] };
+  }
+
+  private prune() {
+    const keep = this.opts.keep ?? 30;
+    const finished = [...this.jobs.values()].filter((j) => j.status !== "running");
+    for (const j of finished.slice(0, Math.max(0, finished.length - keep))) {
+      this.jobs.delete(j.id);
+      this.done.delete(j.id);
+    }
+  }
+}

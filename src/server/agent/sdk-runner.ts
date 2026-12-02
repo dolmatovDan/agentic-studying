@@ -1,0 +1,161 @@
+/**
+ * Боевой Runner: Claude Agent SDK (Claude Code как библиотека), работает локально.
+ *
+ * - Оплата — только с API-ключа ANTHROPIC_API_KEY: если SDK сообщает другой источник
+ *   учётных данных (например, вход в claude.ai), задача прерывается.
+ * - Скилы /lesson и /review грузятся из ~/.claude/skills (settingSources "user"),
+ *   CLAUDE.md vault — из cwd (settingSources "project").
+ * - Каждый вызов инструмента проверяет guard.ts (PreToolUse-хук).
+ */
+import { homedir, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
+import { checkTool, type GuardConfig } from "./guard.ts";
+import type { Runner } from "./jobs.ts";
+
+export type SdkRunnerOptions = {
+  learningDir: string;
+  /** Папка приложения (для npm --prefix). */
+  appDir: string;
+  apiKey: string;
+  model: string;
+  /** Лимит стоимости одной задачи, $. */
+  maxBudgetUsd: number;
+  /** Где ещё агенту можно читать (код для курсов по кодовой базе). */
+  extraReadRoots: string[];
+};
+
+const APPEND_PROMPT = (o: SdkRunnerOptions) => `
+Ты запущен из плеера agentic-studying кнопкой, а не в терминале: собеседника нет.
+Не задавай вопросов и не жди подтверждений — принимай разумное решение сам и коротко отметь его в отчёте.
+Приложение лежит в ${o.appDir}, курсы — в ${o.learningDir}.
+Файлы создавай и меняй только инструментом Write/Edit внутри ${o.learningDir} или во временной папке ${tmpdir()}.
+Финальный ответ — короткий отчёт в markdown (до 10 строк): его покажут в плеере.`;
+
+export function guardConfig(o: SdkRunnerOptions): GuardConfig {
+  const home = homedir();
+  const tmp = [tmpdir(), "/tmp", "/private/tmp"];
+  const vault = dirname(o.learningDir);
+  return {
+    cwd: vault,
+    readRoots: [vault, o.appDir, join(home, ".claude", "skills"), ...o.extraReadRoots, ...tmp].map((p) => resolve(p)),
+    writeRoots: [o.learningDir, ...tmp].map((p) => resolve(p)),
+  };
+}
+
+const short = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function describeTool(name: string, input: Record<string, unknown>): string {
+  const s = (k: string) => (typeof input[k] === "string" ? (input[k] as string) : "");
+  const home = homedir();
+  const p = (v: string) => v.replace(home, "~");
+  switch (name) {
+    case "Read":
+      return `читаю ${p(s("file_path"))}`;
+    case "Write":
+      return `пишу ${p(s("file_path"))}`;
+    case "Edit":
+    case "MultiEdit":
+      return `правлю ${p(s("file_path"))}`;
+    case "Grep":
+      return `ищу «${short(s("pattern"), 60)}»${s("path") ? ` в ${p(s("path"))}` : ""}`;
+    case "Glob":
+      return `ищу файлы ${s("pattern")}${s("path") ? ` в ${p(s("path"))}` : ""}`;
+    case "Bash":
+      return `$ ${short(p(s("command")))}`;
+    case "WebFetch":
+      return `открываю ${s("url")}`;
+    case "WebSearch":
+      return `ищу в сети «${short(s("query"), 80)}»`;
+    case "Skill":
+      return `скил ${s("skill") || s("command") || JSON.stringify(input).slice(0, 60)}`;
+    default:
+      return name;
+  }
+}
+
+export function createSdkRunner(o: SdkRunnerOptions): Runner {
+  const guard = guardConfig(o);
+
+  return async ({ prompt, effort, signal, onEvent }) => {
+    const abortController = new AbortController();
+    const onAbort = () => abortController.abort();
+    signal.addEventListener("abort", onAbort);
+
+    const preToolUse: HookCallback = async (input) => {
+      if (input.hook_event_name !== "PreToolUse") return {};
+      const v = checkTool(input.tool_name, input.tool_input, guard);
+      if (v.ok) return {};
+      onEvent({ type: "info", text: `⛔ ${v.reason}` });
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: v.reason,
+        },
+      };
+    };
+
+    try {
+      const q = query({
+        prompt,
+        options: {
+          abortController,
+          cwd: guard.cwd,
+          additionalDirectories: guard.readRoots.filter((r) => r !== guard.cwd),
+          model: o.model,
+          effort,
+          maxBudgetUsd: o.maxBudgetUsd,
+          tools: ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "WebFetch", "WebSearch"],
+          allowedTools: ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "WebFetch", "WebSearch"],
+          skills: ["lesson", "review"],
+          // Всё, что не разрешено явно, — отказ без вопроса (спрашивать некого).
+          permissionMode: "dontAsk",
+          hooks: { PreToolUse: [{ hooks: [preToolUse] }] },
+          settingSources: ["user", "project"],
+          // MCP-серверы из моих настроек (todoist, obsidian…) агенту уроков не нужны.
+          strictMcpConfig: true,
+          persistSession: false,
+          systemPrompt: { type: "preset", preset: "claude_code", append: APPEND_PROMPT(o) },
+          env: {
+            ...process.env,
+            ANTHROPIC_API_KEY: o.apiKey,
+            CLAUDE_AGENT_SDK_CLIENT_APP: "agentic-studying/0.1",
+          },
+        },
+      });
+
+      for await (const m of q) {
+        if (m.type === "system" && m.subtype === "init") {
+          if (m.apiKeySource !== "ANTHROPIC_API_KEY") {
+            abortController.abort();
+            throw new Error(`агент взял учётные данные не из ANTHROPIC_API_KEY (${m.apiKeySource}) — остановлено`);
+          }
+          onEvent({ type: "info", text: `модель ${m.model}` });
+        } else if (m.type === "assistant" && m.parent_tool_use_id === null) {
+          if (m.error) onEvent({ type: "error", text: `ошибка API: ${m.error}` });
+          for (const block of m.message.content) {
+            if (block.type === "text" && block.text.trim()) onEvent({ type: "text", text: block.text.trim() });
+            else if (block.type === "tool_use")
+              onEvent({ type: "tool", text: describeTool(block.name, block.input as Record<string, unknown>) });
+          }
+        } else if (m.type === "result") {
+          if (m.subtype === "success" && !m.is_error) return { result: m.result, costUsd: m.total_cost_usd };
+          const why =
+            m.subtype === "success"
+              ? m.result
+              : m.subtype === "error_max_budget_usd"
+                ? `превышен лимит $${o.maxBudgetUsd} на задачу`
+                : m.subtype === "error_max_turns"
+                  ? "слишком много ходов"
+                  : m.errors.join("; ") || m.subtype;
+          throw Object.assign(new Error(why), { costUsd: m.total_cost_usd });
+        }
+      }
+      if (signal.aborted) return { result: "" };
+      throw new Error("агент завершился без результата");
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  };
+}

@@ -1,5 +1,6 @@
 import { CourseList } from "./components/CourseList.tsx";
 import { CoursePlan } from "./components/CoursePlan.tsx";
+import { NewCourse } from "./components/NewCourse.tsx";
 import { StepPlayer } from "./components/player/StepPlayer.tsx";
 import { homeHref, useHashRoute } from "./lib/use-hash-route.ts";
 
@@ -28,7 +29,7 @@ export function App() {
         <CourseList activeId={courseId} />
       </aside>
       <main className="overflow-y-auto px-10 py-8">
-        {courseId ? <CoursePlan courseId={courseId} /> : <p className="text-muted">Выберите курс слева.</p>}
+        {courseId ? <CoursePlan courseId={courseId} /> : <NewCourse />}
       </main>
     </div>
   );
