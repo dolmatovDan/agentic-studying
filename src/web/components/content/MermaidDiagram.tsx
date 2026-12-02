@@ -67,7 +67,7 @@ export function MermaidDiagram({ source, className }: { source: string; classNam
       <div
         ref={svgRef}
         className={cn(
-          "w-full justify-center [&_svg]:h-auto [&_svg]:max-w-full",
+          "w-full justify-center [&_svg]:h-auto [&_svg]:max-h-[56vh] [&_svg]:w-auto [&_svg]:max-w-full",
           state.status === "ok" ? "flex" : "hidden",
         )}
       />
