@@ -101,8 +101,8 @@ export type AgentJobKind =
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
   | { kind: "next-step"; course: string }
-  | { kind: "new-course"; topic: string; goals?: string[] }
-  | { kind: "add-goal"; course: string; goal: string }
+  | { kind: "new-course"; topic: string; goals?: string[]; materials?: Materials }
+  | { kind: "add-goal"; course: string; goal: string; materials?: Materials }
   | { kind: "review"; course: string }
   /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
   | { kind: "ask"; course: string; step: string; slide?: number; text: string }
@@ -112,6 +112,13 @@ export type AgentJobRequest =
   | { kind: "lecture-cards"; lecture: string }
   /** Проверка открытого ответа в сессии повторения; результат — `ВЕРДИКТ: …` + разбор. */
   | { kind: "check"; card: string; answer: string };
+
+/** Материалы к теме: ссылки и загруженные файлы (`ref` из `POST /api/materials`). */
+export type Materials = { urls?: string[]; files?: string[] };
+
+/** `POST /api/materials` (multipart, поле `files`). PDF ждут перевода в markdown скилом /pdf2md. */
+export type UploadedMaterial = { name: string; kind: "pdf" | "file"; ref: string; size: number };
+export type UploadMaterialsResponse = { files: UploadedMaterial[] };
 
 /* ================================================================
    Повторение: общая колода курсов и лекций

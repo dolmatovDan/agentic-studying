@@ -77,3 +77,38 @@ describe("checkBash", () => {
       bad(checkBash(c, cfg));
   });
 });
+
+describe("pdf2md", () => {
+  const scripts = join(home, "brain", ".claude", "skills", "pdf2md", "scripts");
+  const python = join(home, ".cache", "pdf2md-venv", "bin", "python");
+  const c: GuardConfig = { ...cfg, pdf2md: { scripts, python } };
+  const sh = (command: string) => checkTool("Bash", { command }, c);
+
+  it("venv.sh и скрипты скила с файлами в разрешённых папках", () => {
+    ok(sh("sh .claude/skills/pdf2md/scripts/venv.sh"));
+    ok(sh(`${python} ${scripts}/probe.py /tmp/up/slides.pdf`));
+    ok(sh(`${python} .claude/skills/pdf2md/scripts/draft.py /tmp/up/slides.pdf /tmp/draft.md 1-20`));
+    ok(
+      sh(
+        `${python} ${scripts}/crop.py /tmp/up/slides.pdf 3 ${home}/brain/learning/_materials/x/s.assets/p3.png 0,0,1,1 110`,
+      ),
+    );
+  });
+
+  it("скрипты через симлинк в .agent-home тоже разрешены", () => {
+    const viaHome = join(home, "app", ".agent-home", "skills", "pdf2md", "scripts");
+    const c2: GuardConfig = { ...cfg, pdf2md: { scripts: [scripts, viaHome], python } };
+    ok(checkTool("Bash", { command: `sh ${viaHome}/venv.sh` }, c2));
+    ok(checkTool("Bash", { command: `${python} ${viaHome}/probe.py /tmp/a.pdf` }, c2));
+  });
+
+  it("чужой python, чужие скрипты и запись вне learning/tmp — отказ", () => {
+    bad(sh("python3 -c 'print(1)'"));
+    bad(sh(`${python} -c 'import os'`));
+    bad(sh(`${python} /tmp/evil.py /tmp/a.pdf`));
+    bad(sh(`${python} ${scripts}/draft.py /tmp/a.pdf ${home}/brain/notes.md`));
+    bad(sh(`${python} ${scripts}/probe.py /etc/secret.pdf`));
+    bad(sh("sh /tmp/venv.sh"));
+    bad(checkTool("Bash", { command: `${python} ${scripts}/probe.py /tmp/a.pdf` }, cfg));
+  });
+});

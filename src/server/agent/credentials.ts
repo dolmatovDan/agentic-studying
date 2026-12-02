@@ -52,13 +52,17 @@ export async function findCredentials(env: NodeJS.ProcessEnv): Promise<{ source?
 }
 
 /** Отдельная папка настроек Claude Code для агента: только нужные скилы, никаких входов. */
-export function prepareAgentHome(appDir: string): string {
+export function prepareAgentHome(appDir: string, extra: Record<string, string> = {}): string {
   const home = join(appDir, ".agent-home");
   const skills = join(home, "skills");
   mkdirSync(skills, { recursive: true });
-  for (const name of ["lesson", "review"]) {
+  const targets: Record<string, string> = {
+    lesson: join(appDir, "skills", "lesson"),
+    review: join(appDir, "skills", "review"),
+    ...extra,
+  };
+  for (const [name, target] of Object.entries(targets)) {
     const link = join(skills, name);
-    const target = join(appDir, "skills", name);
     let current: string | undefined;
     try {
       current = readlinkSync(link);

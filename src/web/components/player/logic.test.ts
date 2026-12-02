@@ -21,8 +21,8 @@ const course = {
   goals: [],
   sources: [],
   subtopics: [
-    { id: "a", title: "A", summary: "", steps: [step("01"), step("02"), step("03")] },
-    { id: "b", title: "B", summary: "", steps: [step("01")] },
+    { id: "a", title: "A", summary: "", steps: [step("01"), step("02"), step("03")], sources: [] },
+    { id: "b", title: "B", summary: "", steps: [step("01")], sources: [] },
   ],
 } satisfies Course;
 

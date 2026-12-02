@@ -14,14 +14,30 @@ import { LectureKey, Slug, StepKey } from "../../schema/index.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
 
+const MaterialsBody = z
+  .strictObject({
+    urls: z.array(z.url()).max(20).optional(),
+    files: z
+      .array(
+        z
+          .string()
+          .regex(/^(upload|vault):[^\0]+$/)
+          .max(500),
+      )
+      .max(20)
+      .optional(),
+  })
+  .optional();
+
 export const AgentJobRequestBody = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("next-step"), course: Slug }),
   z.strictObject({
     kind: z.literal("new-course"),
     topic: Text(500),
     goals: z.array(Text(300)).max(10).optional(),
+    materials: MaterialsBody,
   }),
-  z.strictObject({ kind: z.literal("add-goal"), course: Slug, goal: Text(500) }),
+  z.strictObject({ kind: z.literal("add-goal"), course: Slug, goal: Text(500), materials: MaterialsBody }),
   z.strictObject({ kind: z.literal("review"), course: Slug }),
   z.strictObject({
     kind: z.literal("ask"),
@@ -42,6 +58,8 @@ export type RunSpec = {
   mode: "skill" | "answer";
   signal: AbortSignal;
   onEvent: (e: Omit<AgentEvent, "at">) => void;
+  /** Лимит трат на эту задачу (иначе — общий AGENT_MAX_USD). */
+  budgetUsd?: number;
 };
 export type RunResult = { result: string; costUsd?: number };
 /** Запускает агента; бросает исключение при ошибке. */
@@ -143,7 +161,15 @@ export class JobManager {
    */
   start(
     req: AgentJobRequest,
-    opts: { prompt?: string; question?: number; after?: (r: RunResult) => Promise<void> } = {},
+    opts: {
+      prompt?: string;
+      question?: number;
+      after?: (r: RunResult) => Promise<void>;
+      /** Лимит трат на задачу. */
+      budgetUsd?: number;
+      /** После завершения при любом исходе (уборка временных файлов). */
+      onSettled?: () => Promise<void> | void;
+    } = {},
   ): AgentJob {
     const busy = this.running(this.lockKey({ kind: req.kind, course: "course" in req ? req.course : undefined }));
     if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
@@ -172,6 +198,7 @@ export class JobManager {
         effort,
         mode,
         signal: abort.signal,
+        budgetUsd: opts.budgetUsd,
         onEvent: (e) => {
           const event = { ...e, at: this.now() };
           job.events.push(event);
@@ -201,6 +228,9 @@ export class JobManager {
           job.course = this.opts.courseIds().find((id) => !before.has(id));
         }
         job.finishedAt = this.now();
+        Promise.resolve()
+          .then(() => opts.onSettled?.())
+          .catch((e) => console.warn("уборка после задачи:", e));
         this.aborts.delete(job.id);
         this.emit(job.id, { type: "job", job: this.snapshot(job) });
         this.listeners.delete(job.id);

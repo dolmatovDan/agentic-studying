@@ -8,7 +8,7 @@
  * - Каждый вызов инструмента проверяет guard.ts (PreToolUse-хук).
  */
 import { homedir, tmpdir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
 import { agentEnv, type CredentialSource } from "./credentials.ts";
 import { checkTool, type GuardConfig } from "./guard.ts";
@@ -49,6 +49,13 @@ export function guardConfig(o: SdkRunnerOptions): GuardConfig {
     cwd: vault,
     readRoots: [vault, o.appDir, ...o.extraReadRoots, ...tmp].map((p) => resolve(p)),
     writeRoots: [o.learningDir, ...tmp].map((p) => resolve(p)),
+    pdf2md: {
+      scripts: [
+        join(vault, ".claude", "skills", "pdf2md", "scripts"),
+        join(o.configDir, "skills", "pdf2md", "scripts"),
+      ],
+      python: join(homedir(), ".cache", "pdf2md-venv", "bin", "python"),
+    },
   };
 }
 
@@ -86,7 +93,7 @@ function describeTool(name: string, input: Record<string, unknown>): string {
 export function createSdkRunner(o: SdkRunnerOptions): Runner {
   const guard = guardConfig(o);
 
-  return async ({ prompt, effort, mode, signal, onEvent }) => {
+  return async ({ prompt, effort, mode, signal, onEvent, budgetUsd }) => {
     const tools = mode === "answer" ? ANSWER_TOOLS : SKILL_TOOLS;
     const abortController = new AbortController();
     const onAbort = () => abortController.abort();
@@ -116,10 +123,11 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
           additionalDirectories: guard.readRoots.filter((r) => r !== guard.cwd),
           model: o.model,
           effort,
-          maxBudgetUsd: o.maxBudgetUsd,
+          maxBudgetUsd: budgetUsd ?? o.maxBudgetUsd,
           tools,
           allowedTools: tools,
-          skills: mode === "answer" ? [] : ["lesson", "review"],
+          // pdf2md — скил из vault (project skills), им /lesson переводит PDF-материалы в markdown.
+          skills: mode === "answer" ? [] : ["lesson", "review", "pdf2md"],
           // Всё, что не разрешено явно, — отказ без вопроса (спрашивать некого).
           permissionMode: "dontAsk",
           hooks: { PreToolUse: [{ hooks: [preToolUse] }] },
@@ -158,7 +166,7 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
             m.subtype === "success"
               ? m.result
               : m.subtype === "error_max_budget_usd"
-                ? `превышен лимит $${o.maxBudgetUsd} на задачу`
+                ? `превышен лимит $${budgetUsd ?? o.maxBudgetUsd} на задачу`
                 : m.subtype === "error_max_turns"
                   ? "слишком много ходов"
                   : m.errors.join("; ") || m.subtype;

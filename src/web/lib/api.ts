@@ -16,6 +16,7 @@ import type {
   StatsResponse,
   StepProgressPatch,
   StepResponse,
+  UploadMaterialsResponse,
 } from "../../lib/api.ts";
 import type { Progress } from "../../schema/index.ts";
 
@@ -44,6 +45,18 @@ async function request<T>(path: string, init?: { method: string; body?: unknown 
   return (await res.json()) as T;
 }
 
+/** Загрузка файлов-материалов (multipart). */
+async function uploadMaterials(files: File[]): Promise<UploadMaterialsResponse> {
+  const form = new FormData();
+  for (const f of files) form.append("files", f);
+  const res = await fetch("/api/materials", { method: "POST", body: form });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => undefined)) as ApiError | undefined;
+    throw new ApiRequestError(res.status, body);
+  }
+  return (await res.json()) as UploadMaterialsResponse;
+}
+
 const get = <T>(path: string) => request<T>(path);
 const c = (id: string) => `/courses/${encodeURIComponent(id)}`;
 
@@ -54,6 +67,7 @@ export const api = {
   answerReview: (body: ReviewAnswerRequest) =>
     request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }),
   lectures: () => get<LecturesResponse>("/lectures"),
+  uploadMaterials,
   deleteCourse: (id: string) => request<DeleteCourseResponse>(c(id), { method: "DELETE" }),
   stats: () => get<StatsResponse>("/stats"),
   step: (id: string, subtopic: string, step: string) => get<StepResponse>(`${c(id)}/steps/${subtopic}/${step}`),

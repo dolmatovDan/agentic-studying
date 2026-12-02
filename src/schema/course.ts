@@ -14,6 +14,8 @@ export const Subtopic = z.object({
   title: z.string(),
   summary: z.string(),
   steps: z.array(StepOutline).min(1),
+  /** Материалы ученика к подтеме (презентация, статья…): по ним генерируются её шаги. */
+  sources: z.array(Source).default([]),
 });
 
 /** Привязка курса к кодовой базе. Нужна, чтобы заметить, что код изменился после генерации. */

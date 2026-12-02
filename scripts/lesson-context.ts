@@ -105,6 +105,15 @@ export function lessonContext(dir: string, target?: string, today = new Date()):
     if (t) {
       line(`Шаг \`${key(t.ref)}\` «${t.st.title}» → файл \`${t.ref.subtopic}/${t.ref.step}.json\``);
       line(`Из плана: ${t.st.summary}`);
+      const sub = course.subtopics.find((s) => s.id === t.ref.subtopic);
+      const mats = [...(sub?.sources ?? []), ...course.sources];
+      if (mats.length) {
+        line();
+        line("Материалы ученика (главный источник шага — перечитай их):");
+        for (const s of mats) {
+          line(`- ${s.label}: ${s.kind === "web" ? s.url : s.kind === "vault" ? `VAULT/${s.path}` : s.path}`);
+        }
+      }
       if (steps.get(key(t.ref))) line("**Файл уже существует — генерация его перезапишет.**");
     }
   }

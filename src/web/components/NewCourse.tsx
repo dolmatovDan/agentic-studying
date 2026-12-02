@@ -5,12 +5,14 @@ import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, reviewHref } from "@/lib/use-hash-route.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
+import { emptyMaterials, MaterialsInput, toMaterials } from "./MaterialsInput.tsx";
 
 /** Главная: новый курс по теме — план и первый шаг генерирует агент (/lesson). */
 export function NewCourse() {
   const status = useAgentStatus();
   const [topic, setTopic] = useState("");
   const [goals, setGoals] = useState("");
+  const [materials, setMaterials] = useState(emptyMaterials);
   const agent = useAgentJob({ kinds: ["new-course"], onDone: () => notifyCoursesChanged() });
 
   const field =
@@ -50,7 +52,13 @@ export function NewCourse() {
               .split("\n")
               .map((g) => g.trim())
               .filter((g) => g.length >= 2);
-            agent.start({ kind: "new-course", topic: topic.trim(), goals: list.length ? list : undefined });
+            agent.start({
+              kind: "new-course",
+              topic: topic.trim(),
+              goals: list.length ? list : undefined,
+              materials: toMaterials(materials),
+            });
+            setMaterials(emptyMaterials);
           }}
         >
           <label className="grid gap-1.5 text-sm font-medium">
@@ -71,6 +79,7 @@ export function NewCourse() {
               onChange={(e) => setGoals(e.target.value)}
             />
           </label>
+          <MaterialsInput value={materials} onChange={setMaterials} />
           <div className="flex items-center gap-3">
             <button
               type="submit"

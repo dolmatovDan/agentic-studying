@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils.ts";
 import type { Course, Progress } from "../../schema/index.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
+import { emptyMaterials, MaterialsInput, toMaterials } from "./MaterialsInput.tsx";
 
 type StepStatus = "done" | "in_progress" | "not_started" | "not_generated";
 
@@ -212,6 +213,7 @@ function CourseAgent({
   const status = useAgentStatus();
   const agent = useAgentJob({ course: course.id, kinds: ["next-step", "add-goal", "review"], onDone: onChanged });
   const [goal, setGoal] = useState("");
+  const [materials, setMaterials] = useState(emptyMaterials);
   const toReview =
     progress.attempts.filter((a) => a.result === "pending").length + progress.questions.filter((q) => !q.answer).length;
 
@@ -259,23 +261,27 @@ function CourseAgent({
         )}
       </div>
       <form
-        className="flex gap-2"
+        className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (!goal.trim()) return;
-          agent.start({ kind: "add-goal", course: course.id, goal: goal.trim() });
+          agent.start({ kind: "add-goal", course: course.id, goal: goal.trim(), materials: toMaterials(materials) });
           setGoal("");
+          setMaterials(emptyMaterials);
         }}
       >
-        <input
-          className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 focus:border-accent focus:outline-none"
-          placeholder="Хочу ещё разобраться в…"
-          value={goal}
-          onChange={(e) => setGoal(e.target.value)}
-        />
-        <button type="submit" className={btn2} disabled={goal.trim().length < 2}>
-          Добавить цель
-        </button>
+        <div className="flex gap-2">
+          <input
+            className="flex-1 rounded-lg border border-line bg-surface px-3 py-2 focus:border-accent focus:outline-none"
+            placeholder="Хочу ещё разобраться в…"
+            value={goal}
+            onChange={(e) => setGoal(e.target.value)}
+          />
+          <button type="submit" className={btn2} disabled={goal.trim().length < 2}>
+            Добавить цель
+          </button>
+        </div>
+        <MaterialsInput value={materials} onChange={setMaterials} compact />
       </form>
       {agent.error && <p className="text-bad">{agent.error}</p>}
       <p className="text-xs text-muted">

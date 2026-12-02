@@ -9,7 +9,7 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import type { AgentStatusResponse } from "../lib/api.ts";
 import { findCredentials, prepareAgentHome } from "./agent/credentials.ts";
@@ -45,6 +45,8 @@ const { source, reason } = await findCredentials(process.env);
 const status: AgentStatusResponse = source
   ? { configured: true, model, auth: source.label }
   : { configured: false, model, reason };
+const pdf2mdSkill = (learning: string) => join(dirname(learning), ".claude", "skills", "pdf2md");
+const maxBudgetUsd = Number(process.env.AGENT_MAX_USD ?? 3);
 const jobs = source
   ? new JobManager({
       courseIds: () => listCourseIds(learningDir),
@@ -53,15 +55,22 @@ const jobs = source
         learningDir,
         appDir,
         credentials: source,
-        configDir: prepareAgentHome(appDir),
+        // pdf2md — скил из vault: им /lesson переводит PDF-материалы в markdown.
+        configDir: prepareAgentHome(
+          appDir,
+          existsSync(pdf2mdSkill(learningDir)) ? { pdf2md: pdf2mdSkill(learningDir) } : {},
+        ),
         model,
-        maxBudgetUsd: Number(process.env.AGENT_MAX_USD ?? 3),
+        maxBudgetUsd,
         extraReadRoots: (process.env.AGENT_READ_ROOTS ?? "~/code").split(":").filter(Boolean).map(expand),
       }),
     })
   : undefined;
 console.log(source ? `агент: ${model}, ${source.label}` : `⚠ агент выключен: ${reason}`);
 
-serve({ fetch: createApp({ learningDir, staticDir, agent: { jobs, status }, usageFile }).fetch, port }, (info) => {
-  console.log(`API: http://localhost:${info.port}/api  (курсы из ${learningDir})`);
-});
+serve(
+  { fetch: createApp({ learningDir, staticDir, agent: { jobs, status, maxBudgetUsd }, usageFile }).fetch, port },
+  (info) => {
+    console.log(`API: http://localhost:${info.port}/api  (курсы из ${learningDir})`);
+  },
+);

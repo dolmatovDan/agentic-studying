@@ -9,13 +9,15 @@
  *   и npm-скрипты приложения (validate, lesson:context, review:*).
  */
 import { homedir } from "node:os";
-import { isAbsolute, resolve, sep } from "node:path";
+import { isAbsolute, join, resolve, sep } from "node:path";
 
 export type GuardConfig = {
   /** Рабочая папка агента: относительно неё разрешаются относительные пути. */
   cwd: string;
   readRoots: string[];
   writeRoots: string[];
+  /** Скил pdf2md из vault: папки его скриптов (в vault и через симлинк в .agent-home) и python из его venv. */
+  pdf2md?: { scripts: string | string[]; python: string };
 };
 
 export type Verdict = { ok: true } | { ok: false; reason: string };
@@ -169,6 +171,10 @@ function checkSegment(seg: string, cfg: GuardConfig): Verdict {
     const bad = paths.map((p) => expandPath(p, cfg.cwd)).filter((p) => !within(p, cfg.writeRoots));
     return bad.length ? no(`mkdir вне разрешённых папок: ${bad.join(", ")}`) : OK;
   }
+  if (cfg.pdf2md) {
+    const v = checkPdf2md(cmd, rest, cfg, cfg.pdf2md);
+    if (v) return v;
+  }
   if (cmd === "npm") {
     const run = rest.indexOf("run");
     const script = rest.slice(run + 1).find((t) => !t.startsWith("-"));
@@ -179,4 +185,34 @@ function checkSegment(seg: string, cfg: GuardConfig): Verdict {
       : no(`из npm разрешены только скрипты ${[...NPM_SCRIPTS].join(", ")}. ${BASH_HINT}`);
   }
   return no(`команда «${cmd}» не разрешена. ${BASH_HINT}`);
+}
+
+/**
+ * Скрипты скила pdf2md: `sh <scripts>/venv.sh` и `<venv python> <scripts>/{probe,draft,crop}.py …`.
+ * Входной PDF — из разрешённых на чтение папок, результат (draft: md, crop: png) — только в папки записи.
+ * Возвращает undefined, если команда не про pdf2md.
+ */
+function checkPdf2md(
+  cmd: string,
+  rest: string[],
+  cfg: GuardConfig,
+  p: NonNullable<GuardConfig["pdf2md"]>,
+): Verdict | undefined {
+  const abs = (t: string) => expandPath(t, cfg.cwd);
+  const dirs = Array.isArray(p.scripts) ? p.scripts : [p.scripts];
+  const inScripts = (t: string) => {
+    const d = dirs.find((x) => abs(t).startsWith(`${x}/`));
+    return d ? abs(t).slice(d.length + 1) : "";
+  };
+  if (cmd === "sh" && rest.length === 1 && inScripts(rest[0] as string) === "venv.sh") return OK;
+  if (abs(cmd) !== p.python) return undefined;
+  const [script = "", pdf = "", ...args] = rest;
+  const name = inScripts(script);
+  if (!["probe.py", "draft.py", "crop.py"].includes(name)) return no(`python — только скрипты pdf2md. ${BASH_HINT}`);
+  if (!within(abs(pdf), cfg.readRoots)) return no(`pdf2md: PDF вне разрешённых папок: ${pdf}`);
+  const out = name === "draft.py" ? args[0] : name === "crop.py" ? args[1] : undefined;
+  if (name !== "probe.py" && (!out || !within(abs(out), cfg.writeRoots))) {
+    return no(`pdf2md: результат можно писать только в ${cfg.writeRoots.join(", ")}`);
+  }
+  return OK;
 }

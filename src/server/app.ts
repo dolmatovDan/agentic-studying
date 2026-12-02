@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { type Context, Hono } from "hono";
@@ -20,11 +21,12 @@ import type {
   ReviewSessionResponse,
   StatsResponse,
   StepResponse,
+  UploadMaterialsResponse,
 } from "../lib/api.ts";
 import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
-import { AgentJobRequestBody, JobConflict, type JobManager } from "./agent/jobs.ts";
+import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
@@ -35,6 +37,7 @@ import {
   parseLectureCards,
   readDecks,
 } from "./lectures.ts";
+import { cleanupUploads, MaterialError, materialsPrompt, resolveMaterials, saveMaterials } from "./materials.ts";
 import {
   applyLearnerQuestion,
   applyQuizSubmission,
@@ -74,7 +77,9 @@ export type AppOptions = {
   /** Папка собранного фронтенда. Если задана — сервер отдаёт его (режим `npm start`). */
   staticDir?: string;
   /** Агент (Claude Agent SDK). Без него ручки /api/agent отвечают «не настроен». */
-  agent?: { jobs?: JobManager; status: AgentStatusResponse };
+  agent?: { jobs?: JobManager; status: AgentStatusResponse; maxBudgetUsd?: number };
+  /** Временная папка для загруженных PDF (до перевода в markdown). */
+  uploadsDir?: string;
   /** JSONL с расходом агента (его пишет JobManager) — для статистики. */
   usageFile?: string;
   /** Конспекты лекций (только чтение). По умолчанию — `<LEARNING_DIR>/../lectures`. */
@@ -124,7 +129,14 @@ class HttpFail extends Error {
   }
 }
 
-export function createApp({ learningDir, staticDir, agent, usageFile, lecturesDir: lecturesOpt }: AppOptions) {
+export function createApp({
+  learningDir,
+  staticDir,
+  agent,
+  usageFile,
+  lecturesDir: lecturesOpt,
+  uploadsDir = join(tmpdir(), "agentic-studying-uploads"),
+}: AppOptions) {
   const lecturesDir = lecturesOpt ?? join(learningDir, "..", "lectures");
   const app = new Hono();
   const api = new Hono();
@@ -193,6 +205,26 @@ export function createApp({ learningDir, staticDir, agent, usageFile, lecturesDi
   });
 
   api.get("/stats", async (c) => c.json<StatsResponse>(await loadStats(learningDir, usageFile, new Date())));
+
+  /* ---------------- Материалы к теме ---------------- */
+
+  api.post("/materials", async (c) => {
+    let form: Record<string, string | File | (string | File)[]>;
+    try {
+      form = await c.req.parseBody({ all: true });
+    } catch {
+      return fail(c, 400, { error: "ожидается multipart/form-data с полем files" });
+    }
+    const raw = form.files;
+    const files = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((f): f is File => typeof f !== "string");
+    try {
+      const saved = await saveMaterials(files, { learningDir, uploadsDir });
+      return c.json<UploadMaterialsResponse>({ files: saved });
+    } catch (e) {
+      if (e instanceof MaterialError) return fail(c, 422, { error: e.message });
+      throw e;
+    }
+  });
 
   /* ---------------- Повторение: курсы + лекции ---------------- */
 
@@ -446,6 +478,18 @@ export function createApp({ learningDir, staticDir, agent, usageFile, lecturesDi
       return fail(c, 404, { error: `курс «${body.course}» не найден` });
     }
     try {
+      if ((body.kind === "new-course" || body.kind === "add-goal") && body.materials) {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const m = resolveMaterials(body.materials, { learningDir, uploadsDir });
+        const prompt = describe(body).prompt + materialsPrompt(m, join(learningDir, ".."));
+        // Перевод PDF скилом /pdf2md — отдельная работа: на каждый PDF лимит больше.
+        const budgetUsd = m.pdfs.length ? (agent?.maxBudgetUsd ?? 3) + 2 * m.pdfs.length : undefined;
+        return c.json<AgentJob>(
+          jobs.start(body, { prompt, budgetUsd, onSettled: () => cleanupUploads(m.cleanup) }),
+          202,
+        );
+      }
       if (body.kind === "lecture-cards") {
         const busy = jobs.busy(body);
         if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
@@ -541,6 +585,7 @@ export function createApp({ learningDir, staticDir, agent, usageFile, lecturesDi
       return c.json<AgentJob>(jobs.start(body, { prompt, question: index, after }), 202);
     } catch (e) {
       if (e instanceof JobConflict) return fail(c, 409, { error: e.message });
+      if (e instanceof MaterialError) return fail(c, 422, { error: e.message });
       if (e instanceof HttpFail) return fail(c, e.status, e.body);
       if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
       throw e;
