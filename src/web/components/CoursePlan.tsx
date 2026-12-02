@@ -42,6 +42,20 @@ export function CoursePlan({ courseId }: { courseId: string }) {
         Шагов сгенерировано {generated.length} из {planned}
       </p>
 
+      {course.goals.length > 0 && (
+        <section className="mt-6">
+          <h3 className="mb-2 text-xs font-semibold tracking-wider text-accent uppercase">Цели</h3>
+          <ul className="grid gap-1.5 text-[15px]">
+            {course.goals.map((g) => (
+              <li key={g} className="flex gap-2">
+                <span className="text-accent">→</span>
+                {g}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {nextToGenerate && (
         <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
           Следующий шаг <b>«{nextToGenerate.step.title}»</b> ещё не сгенерирован. Запусти в Claude Code:{" "}

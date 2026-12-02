@@ -32,6 +32,12 @@ export const Course = z.object({
   /** Язык контента, например "ru". */
   lang: z.string().default("ru"),
   createdAt: IsoDateTime,
+  /**
+   * Цели ученика: что он хочет понять и в каких вопросах разбираться
+   * («уметь читать чужую программу на Anchor», «понимать, почему merge даёт конфликт»).
+   * План курса строится так, чтобы покрыть каждую цель; шаги на них опираются.
+   */
+  goals: z.array(z.string().min(1)).default([]),
   /** Общие источники курса. У слайдов могут быть свои. */
   sources: z.array(Source).default([]),
   code: CodeRef.optional(),

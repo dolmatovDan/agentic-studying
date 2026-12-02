@@ -18,6 +18,7 @@ const course = {
   description: "d",
   lang: "ru",
   createdAt: "2026-12-01T00:00:00+03:00",
+  goals: [],
   sources: [],
   subtopics: [
     { id: "a", title: "A", summary: "", steps: [step("01"), step("02"), step("03")] },

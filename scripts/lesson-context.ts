@@ -67,6 +67,13 @@ export function lessonContext(dir: string, target?: string, today = new Date()):
     );
   }
 
+  // ---------- цели ----------
+  line();
+  line("## Цели ученика (план и шаги должны вести к ним)");
+  line();
+  if (course.goals.length === 0) line("Не заданы.");
+  for (const g of course.goals) line(`- ${g}`);
+
   // ---------- план ----------
   line();
   line("## План");
