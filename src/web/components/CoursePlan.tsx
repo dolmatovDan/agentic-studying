@@ -219,7 +219,9 @@ function CourseAgent({
         </button>
       </form>
       {agent.error && <p className="text-bad">{agent.error}</p>}
-      <p className="text-xs text-muted">Агент: {status.model}, оплата с API-ключа.</p>
+      <p className="text-xs text-muted">
+        Агент: {status.model}, оплата по API ({status.auth}).
+      </p>
     </div>
   );
 }

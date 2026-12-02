@@ -3,8 +3,8 @@
  *
  *   LEARNING_DIR=examples npm run dev
  *
- * Агент (кнопки «Сгенерировать шаг», «Проверить ответы»): ключ в .env —
- *   ANTHROPIC_API_KEY=sk-ant-…   (обязательно)
+ * Агент (кнопки «Сгенерировать шаг», «Проверить ответы»): вход `ant auth login`
+ * или ANTHROPIC_API_KEY в .env. Необязательно в .env:
  *   AGENT_MODEL=claude-opus-5-5  AGENT_MAX_USD=3  AGENT_READ_ROOTS=~/code:~/work
  */
 import { existsSync } from "node:fs";
@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import type { AgentStatusResponse } from "../lib/api.ts";
+import { findCredentials, prepareAgentHome } from "./agent/credentials.ts";
 import { JobManager } from "./agent/jobs.ts";
 import { createSdkRunner } from "./agent/sdk-runner.ts";
 import { createApp } from "./app.ts";
@@ -37,28 +38,25 @@ if (staticDir && !existsSync(staticDir))
 
 const expand = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : resolve(p));
 const model = process.env.AGENT_MODEL || "claude-opus-5-5";
-const apiKey = process.env.ANTHROPIC_API_KEY;
-const status: AgentStatusResponse = apiKey
-  ? { configured: true, model }
-  : {
-      configured: false,
-      model,
-      reason: "нет ANTHROPIC_API_KEY — добавь ключ в .env в папке приложения и перезапусти сервер",
-    };
-const jobs = apiKey
+const { source, reason } = await findCredentials(process.env);
+const status: AgentStatusResponse = source
+  ? { configured: true, model, auth: source.label }
+  : { configured: false, model, reason };
+const jobs = source
   ? new JobManager({
       courseIds: () => listCourseIds(learningDir),
       runner: createSdkRunner({
         learningDir,
         appDir,
-        apiKey,
+        credentials: source,
+        configDir: prepareAgentHome(appDir),
         model,
         maxBudgetUsd: Number(process.env.AGENT_MAX_USD ?? 3),
         extraReadRoots: (process.env.AGENT_READ_ROOTS ?? "~/code").split(":").filter(Boolean).map(expand),
       }),
     })
   : undefined;
-if (!apiKey) console.warn("⚠ агент выключен: нет ANTHROPIC_API_KEY (см. .env.example)");
+console.log(source ? `агент: ${model}, ${source.label}` : `⚠ агент выключен: ${reason}`);
 
 serve({ fetch: createApp({ learningDir, staticDir, agent: { jobs, status } }).fetch, port }, (info) => {
   console.log(`API: http://localhost:${info.port}/api  (курсы из ${learningDir})`);

@@ -1,15 +1,16 @@
 /**
  * Боевой Runner: Claude Agent SDK (Claude Code как библиотека), работает локально.
  *
- * - Оплата — только с API-ключа ANTHROPIC_API_KEY: если SDK сообщает другой источник
- *   учётных данных (например, вход в claude.ai), задача прерывается.
- * - Скилы /lesson и /review грузятся из ~/.claude/skills (settingSources "user"),
+ * - Оплата — только через API (ключ или вход `ant`, см. credentials.ts); если SDK
+ *   сообщает другой источник учётных данных, задача прерывается.
+ * - Настройки Claude Code — отдельная папка .agent-home (только скилы lesson и review),
  *   CLAUDE.md vault — из cwd (settingSources "project").
  * - Каждый вызов инструмента проверяет guard.ts (PreToolUse-хук).
  */
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
+import { agentEnv, type CredentialSource } from "./credentials.ts";
 import { checkTool, type GuardConfig } from "./guard.ts";
 import type { Runner } from "./jobs.ts";
 
@@ -17,7 +18,9 @@ export type SdkRunnerOptions = {
   learningDir: string;
   /** Папка приложения (для npm --prefix). */
   appDir: string;
-  apiKey: string;
+  credentials: CredentialSource;
+  /** CLAUDE_CONFIG_DIR агента (prepareAgentHome). */
+  configDir: string;
   model: string;
   /** Лимит стоимости одной задачи, $. */
   maxBudgetUsd: number;
@@ -38,7 +41,7 @@ export function guardConfig(o: SdkRunnerOptions): GuardConfig {
   const vault = dirname(o.learningDir);
   return {
     cwd: vault,
-    readRoots: [vault, o.appDir, join(home, ".claude", "skills"), ...o.extraReadRoots, ...tmp].map((p) => resolve(p)),
+    readRoots: [vault, o.appDir, ...o.extraReadRoots, ...tmp].map((p) => resolve(p)),
     writeRoots: [o.learningDir, ...tmp].map((p) => resolve(p)),
   };
 }
@@ -97,6 +100,7 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
     };
 
     try {
+      const cred = await o.credentials.get();
       const q = query({
         prompt,
         options: {
@@ -117,19 +121,17 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
           strictMcpConfig: true,
           persistSession: false,
           systemPrompt: { type: "preset", preset: "claude_code", append: APPEND_PROMPT(o) },
-          env: {
-            ...process.env,
-            ANTHROPIC_API_KEY: o.apiKey,
-            CLAUDE_AGENT_SDK_CLIENT_APP: "agentic-studying/0.1",
-          },
+          env: agentEnv(process.env, cred, o.configDir),
         },
       });
 
       for await (const m of q) {
         if (m.type === "system" && m.subtype === "init") {
-          if (m.apiKeySource !== "ANTHROPIC_API_KEY") {
+          // С ключом источник — ANTHROPIC_API_KEY; с токеном ant — "none" (bearer-токен).
+          const expected = cred.kind === "api-key" ? "ANTHROPIC_API_KEY" : "none";
+          if (m.apiKeySource !== expected) {
             abortController.abort();
-            throw new Error(`агент взял учётные данные не из ANTHROPIC_API_KEY (${m.apiKeySource}) — остановлено`);
+            throw new Error(`агент взял не те учётные данные (${m.apiKeySource}) — остановлено`);
           }
           onEvent({ type: "info", text: `модель ${m.model}` });
         } else if (m.type === "assistant" && m.parent_tool_use_id === null) {

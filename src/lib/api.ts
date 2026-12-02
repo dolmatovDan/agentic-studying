@@ -118,6 +118,8 @@ export type AgentJob = {
 export type AgentStatusResponse = {
   configured: boolean;
   model: string;
+  /** Откуда учётные данные: «вход ant (Console)» или «API-ключ из .env». */
+  auth?: string;
   /** Почему агент недоступен (нет ключа и т.п.). */
   reason?: string;
 };
