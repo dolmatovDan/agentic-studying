@@ -1,15 +1,9 @@
 {
+  // Корневой конфиг только связывает два проекта (для редактора и shadcn).
+  // Проверка: npm run typecheck (web и node по отдельности).
+  "files": [],
+  "references": [{ "path": "./tsconfig.web.json" }, { "path": "./tsconfig.node.json" }],
   "compilerOptions": {
-    "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "allowImportingTsExtensions": true,
-    "noEmit": true,
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "verbatimModuleSyntax": true,
-    "skipLibCheck": true,
-    "types": ["node"]
-  },
-  "include": ["src", "scripts"]
+    "paths": { "@/*": ["./src/web/*"] }
+  }
 }

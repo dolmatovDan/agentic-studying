@@ -1,0 +1,11 @@
+{
+  // Node: сервер, скрипты, общие схемы, тесты и конфиги сборки.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "types": ["node"]
+  },
+  "include": ["src/schema", "src/lib", "src/server", "scripts", "vite.config.ts", "vitest.config.ts"]
+}

@@ -44,7 +44,8 @@ export function validateCourseDir(dir: string) {
   const course = read("course.json", Course);
   if (!course) return { errors, warnings, generated: 0, planned: 0 };
 
-  if (course.id !== basename(dir)) warn("course.json", "id", `id «${course.id}» не совпадает с именем папки «${basename(dir)}»`);
+  if (course.id !== basename(dir))
+    warn("course.json", "id", `id «${course.id}» не совпадает с именем папки «${basename(dir)}»`);
 
   const outline = new Map<string, Set<string>>();
   course.subtopics.forEach((s, si) => {
@@ -82,7 +83,8 @@ export function validateCourseDir(dir: string) {
   }
   for (const name of readdirSync(dir)) {
     if (name === "course.json" || name === "progress.json" || name.startsWith(".")) continue;
-    if (!outline.has(name) || !statSync(join(dir, name)).isDirectory()) warn(name, "", "не относится ни к одной подтеме курса");
+    if (!outline.has(name) || !statSync(join(dir, name)).isDirectory())
+      warn(name, "", "не относится ни к одной подтеме курса");
   }
 
   // ---------- progress.json ----------
@@ -92,7 +94,8 @@ export function validateCourseDir(dir: string) {
       if (p.course !== course.id) err("progress.json", "course", `ожидалось «${course.id}»`);
       for (const key of Object.keys(p.steps)) {
         const [sub, st] = key.split("/");
-        if (!outline.get(sub as string)?.has(st as string)) err("progress.json", `steps.${key}`, "такого шага нет в плане");
+        if (!outline.get(sub as string)?.has(st as string))
+          err("progress.json", `steps.${key}`, "такого шага нет в плане");
       }
       const findQ = (key: string) => {
         const [sub, st, q] = key.split("/");
@@ -101,11 +104,17 @@ export function validateCourseDir(dir: string) {
       p.attempts.forEach((a, i) => {
         const where = `attempts.${i}`;
         const q = findQ(a.question);
-        if (!q) return err("progress.json", where, `вопрос ${a.question} не найден в сгенерированных шагах`);
-        if (q.type === "mcq" && typeof a.answer !== "number") err("progress.json", where, "для mcq ответ — индекс варианта");
-        if (q.type === "mcq" && typeof a.answer === "number" && a.answer >= q.options.length) err("progress.json", where, "индекс ответа за пределами вариантов");
+        if (!q) {
+          err("progress.json", where, `вопрос ${a.question} не найден в сгенерированных шагах`);
+          return;
+        }
+        if (q.type === "mcq" && typeof a.answer !== "number")
+          err("progress.json", where, "для mcq ответ — индекс варианта");
+        if (q.type === "mcq" && typeof a.answer === "number" && a.answer >= q.options.length)
+          err("progress.json", where, "индекс ответа за пределами вариантов");
         if (q.type === "open" && typeof a.answer !== "string") err("progress.json", where, "для open ответ — текст");
-        if (q.type === "mcq" && a.result !== (a.answer === q.answer ? "correct" : "wrong")) err("progress.json", where, "result не соответствует ответу на mcq");
+        if (q.type === "mcq" && a.result !== (a.answer === q.answer ? "correct" : "wrong"))
+          err("progress.json", where, "result не соответствует ответу на mcq");
         const rub = q.type === "open" ? q.rubric.length : 0;
         for (const r of [...(a.selfRubric ?? []), ...(a.review?.rubricMet ?? [])]) {
           if (r >= rub) err("progress.json", where, `пункт rubric ${r} не существует`);
@@ -136,17 +145,20 @@ function checkStep(
     if (slideIds.has(s.id)) err(file, `${w}.id`, `повторяется id слайда «${s.id}»`);
     slideIds.add(s.id);
 
-    if (s.kind === "pretest" && s.answer >= s.options.length) err(file, `${w}.answer`, "индекс ответа за пределами вариантов");
+    if (s.kind === "pretest" && s.answer >= s.options.length)
+      err(file, `${w}.answer`, "индекс ответа за пределами вариантов");
     if (s.kind === "code") {
       const n = s.code.split("\n").length;
       s.annotations.forEach((a, j) => {
-        if (a.lines[1] > n) err(file, `${w}.annotations.${j}.lines`, `в коде ${n} строк, а аннотация ссылается на ${a.lines[1]}`);
+        if (a.lines[1] > n)
+          err(file, `${w}.annotations.${j}.lines`, `в коде ${n} строк, а аннотация ссылается на ${a.lines[1]}`);
       });
     }
     if (s.kind === "formula" && s.calc) {
       const declared = new Set(s.calc.variables.map((v) => v.name));
       s.calc.variables.forEach((v, j) => {
-        if (v.min > v.max || v.value < v.min || v.value > v.max) err(file, `${w}.calc.variables.${j}`, "нужно min ≤ value ≤ max");
+        if (v.min > v.max || v.value < v.min || v.value > v.max)
+          err(file, `${w}.calc.variables.${j}`, "нужно min ≤ value ≤ max");
       });
       try {
         const c = compile(s.calc.expression);
@@ -154,7 +166,8 @@ function checkStep(
         for (const v of undeclared) err(file, `${w}.calc.expression`, `переменная «${v}» не объявлена`);
         if (undeclared.length) return;
         const result = c.evaluate(Object.fromEntries(s.calc.variables.map((v) => [v.name, v.value])));
-        if (!Number.isFinite(result)) err(file, `${w}.calc.expression`, "при начальных значениях результат не конечное число");
+        if (!Number.isFinite(result))
+          err(file, `${w}.calc.expression`, "при начальных значениях результат не конечное число");
       } catch (e) {
         err(file, `${w}.calc.expression`, `не разбирается: ${(e as Error).message}`);
       }
@@ -172,10 +185,13 @@ function checkStep(
     const w = `quiz.${i}`;
     if (qIds.has(q.id)) err(file, `${w}.id`, `повторяется id вопроса «${q.id}»`);
     qIds.add(q.id);
-    if (q.type === "mcq" && q.answer >= q.options.length) err(file, `${w}.answer`, "индекс ответа за пределами вариантов");
+    if (q.type === "mcq" && q.answer >= q.options.length)
+      err(file, `${w}.answer`, "индекс ответа за пределами вариантов");
     if (q.origin) {
-      if (!outline.get(q.origin.subtopic)?.has(q.origin.step)) err(file, `${w}.origin`, `шага ${q.origin.subtopic}/${q.origin.step} нет в плане`);
-      if (q.origin.subtopic === step.subtopic && q.origin.step === step.id) err(file, `${w}.origin`, "origin указывает на текущий шаг");
+      if (!outline.get(q.origin.subtopic)?.has(q.origin.step))
+        err(file, `${w}.origin`, `шага ${q.origin.subtopic}/${q.origin.step} нет в плане`);
+      if (q.origin.subtopic === step.subtopic && q.origin.step === step.id)
+        err(file, `${w}.origin`, "origin указывает на текущий шаг");
     }
   });
 }
