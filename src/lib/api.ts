@@ -73,20 +73,22 @@ export type SelfRubricPatch = { selfRubric: number[] };
  * `POST /api/courses/:id/progress/questions`
  * Вопрос ученика по шагу; ответ позже допишет /review.
  */
-export type LearnerQuestionInput = { step: string; text: string };
+export type LearnerQuestionInput = { step: string; slide?: number; text: string };
 
 /* ================================================================
    Агент (Claude Agent SDK): генерация уроков и разбор ответов из плеера.
    ================================================================ */
 
-export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review";
+export type AgentJobKind = "next-step" | "new-course" | "add-goal" | "review" | "ask";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
   | { kind: "next-step"; course: string }
   | { kind: "new-course"; topic: string; goals?: string[] }
   | { kind: "add-goal"; course: string; goal: string }
-  | { kind: "review"; course: string };
+  | { kind: "review"; course: string }
+  /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
+  | { kind: "ask"; course: string; step: string; slide?: number; text: string };
 
 export type AgentEvent = {
   at: string;
@@ -111,6 +113,8 @@ export type AgentJob = {
   /** Итоговый отчёт агента (markdown). */
   result?: string;
   error?: string;
+  /** Для ask: какой вопрос (индекс в progress.questions). */
+  question?: number;
   events: AgentEvent[];
 };
 

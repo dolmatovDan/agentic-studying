@@ -8,7 +8,7 @@
  * - Каждый вызов инструмента проверяет guard.ts (PreToolUse-хук).
  */
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
 import { agentEnv, type CredentialSource } from "./credentials.ts";
 import { checkTool, type GuardConfig } from "./guard.ts";
@@ -35,8 +35,14 @@ const APPEND_PROMPT = (o: SdkRunnerOptions) => `
 Файлы создавай и меняй только инструментом Write/Edit внутри ${o.learningDir} или во временной папке ${tmpdir()}.
 Финальный ответ — короткий отчёт в markdown (до 10 строк): его покажут в плеере.`;
 
+const ANSWER_PROMPT = `
+Ты запущен из плеера agentic-studying: ученик задал вопрос по уроку, собеседника кроме него нет.
+Файлы не создавай и не меняй — только читай. Твой финальный ответ целиком покажут ученику под слайдом.`;
+
+const SKILL_TOOLS = ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "WebFetch", "WebSearch"];
+const ANSWER_TOOLS = ["Read", "Grep", "Glob", "WebFetch", "WebSearch"];
+
 export function guardConfig(o: SdkRunnerOptions): GuardConfig {
-  const home = homedir();
   const tmp = [tmpdir(), "/tmp", "/private/tmp"];
   const vault = dirname(o.learningDir);
   return {
@@ -80,7 +86,8 @@ function describeTool(name: string, input: Record<string, unknown>): string {
 export function createSdkRunner(o: SdkRunnerOptions): Runner {
   const guard = guardConfig(o);
 
-  return async ({ prompt, effort, signal, onEvent }) => {
+  return async ({ prompt, effort, mode, signal, onEvent }) => {
+    const tools = mode === "answer" ? ANSWER_TOOLS : SKILL_TOOLS;
     const abortController = new AbortController();
     const onAbort = () => abortController.abort();
     signal.addEventListener("abort", onAbort);
@@ -110,9 +117,9 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
           model: o.model,
           effort,
           maxBudgetUsd: o.maxBudgetUsd,
-          tools: ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "WebFetch", "WebSearch"],
-          allowedTools: ["Read", "Grep", "Glob", "Write", "Edit", "Bash", "WebFetch", "WebSearch"],
-          skills: ["lesson", "review"],
+          tools,
+          allowedTools: tools,
+          skills: mode === "answer" ? [] : ["lesson", "review"],
           // Всё, что не разрешено явно, — отказ без вопроса (спрашивать некого).
           permissionMode: "dontAsk",
           hooks: { PreToolUse: [{ hooks: [preToolUse] }] },
@@ -120,7 +127,11 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
           // MCP-серверы из моих настроек (todoist, obsidian…) агенту уроков не нужны.
           strictMcpConfig: true,
           persistSession: false,
-          systemPrompt: { type: "preset", preset: "claude_code", append: APPEND_PROMPT(o) },
+          systemPrompt: {
+            type: "preset",
+            preset: "claude_code",
+            append: mode === "answer" ? ANSWER_PROMPT : APPEND_PROMPT(o),
+          },
           env: agentEnv(process.env, cred, o.configDir),
         },
       });

@@ -433,7 +433,14 @@ function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }
       <div className="grid gap-4">
         {qs.map((q) => (
           <div key={q.at + q.text}>
-            <div className="text-[15px] font-medium">{q.text}</div>
+            <div className="text-[15px] font-medium">
+              {q.slide !== undefined && (
+                <span className="mr-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs font-normal text-muted">
+                  слайд {q.slide + 1}
+                </span>
+              )}
+              {q.text}
+            </div>
             {q.answer ? (
               <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
                 <Markdown>{q.answer}</Markdown>

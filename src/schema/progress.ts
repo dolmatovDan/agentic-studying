@@ -49,6 +49,8 @@ export const Attempt = z.object({
 /** Вопрос ученика по шагу. Ответ дописывает /review. */
 export const LearnerQuestion = z.object({
   step: StepKey,
+  /** Индекс слайда, если вопрос задан со слайда (а не с экрана разбора). */
+  slide: z.number().int().min(0).optional(),
   text: z.string().min(1),
   at: IsoDateTime,
   answer: Markdown.optional(),

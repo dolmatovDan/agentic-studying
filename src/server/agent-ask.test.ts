@@ -1,0 +1,116 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { AgentJob } from "../lib/api.ts";
+import { Course, Progress, Step } from "../schema/index.ts";
+import { buildAskPrompt } from "./agent/ask.ts";
+import { JobManager, type RunSpec } from "./agent/jobs.ts";
+import { createApp } from "./app.ts";
+
+let tmp: string;
+beforeEach(() => {
+  tmp = mkdtempSync(join(tmpdir(), "agentic-studying-ask-"));
+  cpSync(resolve(import.meta.dirname, "../../examples"), tmp, { recursive: true });
+});
+afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+const readProgress = () => Progress.parse(JSON.parse(readFileSync(join(tmp, "solana", "progress.json"), "utf8")));
+
+function setup(answer: (spec: RunSpec) => Promise<string>) {
+  const specs: RunSpec[] = [];
+  const jobs = new JobManager({
+    runner: async (spec) => {
+      specs.push(spec);
+      return { result: await answer(spec), costUsd: 0.02 };
+    },
+  });
+  const app = createApp({ learningDir: tmp, agent: { jobs, status: { configured: true, model: "m" } } });
+  const ask = (body: object) =>
+    app.request("/api/agent/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind: "ask", course: "solana", step: "program-types/02", ...body }),
+    });
+  return { jobs, ask, specs };
+}
+
+describe("вопрос по слайду", () => {
+  it("записывает вопрос со слайдом, агент отвечает в режиме answer, ответ сохраняется", async () => {
+    const { jobs, ask, specs } = setup(async () => "  Потому что **так** устроен loader.  ");
+    const before = readProgress().questions.length;
+    const res = await ask({ slide: 1, text: "Зачем нужен ProgramData?" });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as AgentJob;
+    expect(job).toMatchObject({ kind: "ask", course: "solana", question: before });
+    await jobs.settled(job.id);
+
+    expect(specs[0]).toMatchObject({ mode: "answer" });
+    expect(specs[0]?.prompt).toContain("Зачем нужен ProgramData?");
+    expect(specs[0]?.prompt).toContain("Вопрос задан на слайде 2");
+    const q = readProgress().questions[before];
+    expect(q).toMatchObject({ step: "program-types/02", slide: 1, text: "Зачем нужен ProgramData?" });
+    expect(q?.answer).toBe("Потому что **так** устроен loader.");
+    expect(jobs.get(job.id)?.status).toBe("done");
+  });
+
+  it("ошибка агента — вопрос остаётся без ответа (ответит /review)", async () => {
+    const { jobs, ask } = setup(async () => {
+      throw new Error("rate_limit");
+    });
+    const job = (await (await ask({ text: "Вопрос без слайда" })).json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(jobs.get(job.id)).toMatchObject({ status: "error", error: "rate_limit" });
+    const q = readProgress().questions.at(-1);
+    expect(q).toMatchObject({ text: "Вопрос без слайда" });
+    expect(q?.slide).toBeUndefined();
+    expect(q?.answer).toBeUndefined();
+  });
+
+  it("пустой ответ — ошибка задачи", async () => {
+    const { jobs, ask } = setup(async () => "   ");
+    const job = (await (await ask({ text: "?" + "!" })).json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(jobs.get(job.id)?.status).toBe("error");
+  });
+
+  it("проверки: слайда нет, шага нет, второй вопрос пока идёт первый", async () => {
+    let release = () => {};
+    const { ask } = setup(() => new Promise((r) => (release = () => r("ok"))));
+    expect((await ask({ slide: 99, text: "вопрос" })).status).toBe(422);
+    expect((await ask({ step: "program-types/09", text: "вопрос" })).status).toBe(404);
+    expect((await ask({ text: "первый" })).status).toBe(202);
+    expect((await ask({ text: "второй" })).status).toBe(409);
+    release();
+  });
+});
+
+describe("buildAskPrompt", () => {
+  it("слайд, оглавление, источники и прошлые ответы", () => {
+    const dir = resolve(import.meta.dirname, "../../examples/solana");
+    const course = Course.parse(JSON.parse(readFileSync(join(dir, "course.json"), "utf8")));
+    const step = Step.parse(JSON.parse(readFileSync(join(dir, "program-types/02.json"), "utf8")));
+    const progress = Progress.parse({
+      schemaVersion: 1,
+      course: "solana",
+      questions: [
+        { step: "program-types/02", text: "Старый вопрос", at: "2026-12-01T10:00:00Z", answer: "Старый ответ" },
+        { step: "program-types/01", text: "Чужой шаг", at: "2026-12-01T10:00:00Z", answer: "x" },
+      ],
+    });
+    const p = buildAskPrompt({
+      course,
+      step,
+      stepFile: "/v/02.json",
+      vaultDir: "/v",
+      slide: 0,
+      text: "Мой вопрос",
+      progress,
+    });
+    expect(p).toContain(`→ 1. ${step.slides[0]?.title}`);
+    expect(p).toContain("/v/02.json");
+    expect(p).toContain("> Мой вопрос");
+    expect(p).toContain("В: Старый вопрос");
+    expect(p).not.toContain("Чужой шаг");
+  });
+});

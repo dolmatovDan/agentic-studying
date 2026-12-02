@@ -1,0 +1,153 @@
+import { type RefObject, useEffect, useState } from "react";
+import { api } from "@/lib/api.ts";
+import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
+import { cn } from "@/lib/utils.ts";
+import type { AgentJob } from "../../../lib/api.ts";
+import type { Progress, Step } from "../../../schema/index.ts";
+import { Markdown } from "../content/Markdown.tsx";
+
+/**
+ * Вопросы по текущему слайду: прошлые вопросы с ответами и поле «Спросить».
+ * С агентом ответ приходит сразу (задача ask), без агента вопрос ждёт /review.
+ */
+export function SlideQuestions({
+  courseId,
+  step,
+  slide,
+  progress,
+  onProgress,
+  open,
+  onClose,
+  inputRef,
+}: {
+  courseId: string;
+  step: Step;
+  slide: number;
+  progress: Progress;
+  onProgress: (p: Progress) => void;
+  open: boolean;
+  onClose: () => void;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const key = `${step.subtopic}/${step.id}`;
+  const status = useAgentStatus();
+  const refresh = async () => onProgress((await api.course(courseId)).progress);
+  const agent = useAgentJob({ course: courseId, kinds: ["ask"], onDone: refresh });
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const items = progress.questions
+    .map((q, index) => ({ q, index }))
+    .filter(({ q }) => q.step === key && q.slide === slide);
+  const busy = agent.running || sending;
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      if (status?.configured) {
+        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t });
+        await refresh(); // вопрос уже записан сервером — показываем его сразу
+      } else {
+        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t }));
+      }
+      setText("");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  useEffect(() => setError(agent.error), [agent.error]);
+
+  if (!open && items.length === 0) return null;
+
+  return (
+    <section className="mt-6 grid gap-4 rounded-xl border border-line bg-surface px-6 py-5">
+      {items.map(({ q, index }) => (
+        <div key={q.at + q.text}>
+          <div className="text-[15px] font-medium">
+            <span className="mr-2 text-accent">?</span>
+            {q.text}
+          </div>
+          {q.answer ? (
+            <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
+              <Markdown>{q.answer}</Markdown>
+            </div>
+          ) : (
+            <Pending job={agent.job?.question === index ? agent.job : undefined} configured={!!status?.configured} />
+          )}
+        </div>
+      ))}
+
+      {open && (
+        <form
+          className={cn(items.length > 0 && "border-t border-line pt-4")}
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <textarea
+            ref={inputRef}
+            className="block min-h-[64px] w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-2.5 text-[15px] placeholder:text-muted/70 focus:border-accent focus:outline-none"
+            placeholder="Что непонятно на этом слайде?"
+            aria-label="Вопрос по слайду"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onClose();
+              }
+            }}
+          />
+          <div className="mt-2 flex items-center gap-3 text-sm">
+            <span className="flex-1 text-muted">
+              {status?.configured
+                ? "Enter — спросить, Shift+Enter — новая строка, Esc — закрыть"
+                : "Агент выключен: вопрос сохранится, ответ появится после /review"}
+            </span>
+            {error && <span className="text-bad">{error}</span>}
+            <button
+              type="submit"
+              disabled={!text.trim() || busy}
+              className="rounded-lg bg-accent px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Думаю…" : status?.configured ? "Спросить" : "Сохранить вопрос"}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function Pending({ job, configured }: { job: AgentJob | undefined; configured: boolean }) {
+  if (job?.status === "running") {
+    const last = [...job.events].reverse().find((e) => e.type === "tool");
+    return (
+      <div className="mt-1.5 flex items-center gap-2 text-sm text-muted">
+        <span className="size-2 animate-pulse rounded-full bg-accent" />
+        Думаю…{last && <span className="truncate font-mono text-[12.5px]">{last.text}</span>}
+      </div>
+    );
+  }
+  if (job?.status === "error") {
+    return (
+      <div className="mt-1.5 text-sm text-bad">Не получилось ответить ({job.error}). Ответ придёт после /review.</div>
+    );
+  }
+  return (
+    <div className="mt-1.5 text-sm text-warn">
+      ● {configured ? "Ответ не пришёл — появится после /review" : "Ответ появится после /review"}
+    </div>
+  );
+}

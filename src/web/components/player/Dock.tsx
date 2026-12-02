@@ -17,6 +17,8 @@ export function Dock({
   onBackToSlides,
   transcript,
   onToggleTranscript,
+  askOpen,
+  onAsk,
 }: {
   speech: Speech;
   text: string;
@@ -29,6 +31,9 @@ export function Dock({
   /** Показан ли полный текст озвучки над панелью. */
   transcript: boolean;
   onToggleTranscript: () => void;
+  /** Открыто ли поле вопроса по слайду. */
+  askOpen: boolean;
+  onAsk: () => void;
 }) {
   const playing = speech.status === "playing";
   const isLast = slide === slideCount - 1;
@@ -66,6 +71,16 @@ export function Dock({
           >
             Текст
           </IconButton>
+          {view === "slides" && (
+            <IconButton
+              className={cn("text-xs", askOpen && "border-accent text-text")}
+              title="Задать вопрос по слайду (Q)"
+              aria-pressed={askOpen}
+              onClick={onAsk}
+            >
+              Спросить
+            </IconButton>
+          )}
         </div>
 
         {transcript ? (

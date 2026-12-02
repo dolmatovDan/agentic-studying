@@ -35,6 +35,7 @@ export const SelfRubricPatchBody = z.strictObject({
 
 export const LearnerQuestionBody = z.strictObject({
   step: StepKey,
+  slide: z.number().int().min(0).optional(),
   text: z.string().trim().min(1, "пустой вопрос"),
 }) satisfies z.ZodType<LearnerQuestionInput>;
 
@@ -193,6 +194,14 @@ export function applySelfRubric(progress: Progress, index: number, step: Step, b
 export function applyLearnerQuestion(progress: Progress, body: LearnerQuestionInput, now: Date): Progress {
   return {
     ...progress,
-    questions: [...progress.questions, { step: body.step, text: body.text.trim(), at: now.toISOString() }],
+    questions: [
+      ...progress.questions,
+      {
+        step: body.step,
+        ...(body.slide === undefined ? {} : { slide: body.slide }),
+        text: body.text.trim(),
+        at: now.toISOString(),
+      },
+    ],
   };
 }

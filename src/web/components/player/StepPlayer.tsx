@@ -13,6 +13,7 @@ import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
 import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
+import { SlideQuestions } from "./SlideQuestions.tsx";
 import { Topbar } from "./Topbar.tsx";
 
 const QUIZ_NARRATION = "Ответь на вопросы и отметь, насколько уверен в каждом ответе.";
@@ -153,6 +154,16 @@ function Player({
     window.location.hash = nxt?.generated ? stepHref(courseId, nxt.ref.subtopic, nxt.ref.step) : courseHref(courseId);
   }, [course, generated, at, courseId]);
 
+  // Вопрос по слайду: Q открывает поле и ставит в него фокус, повторное Q — закрывает.
+  const [askOpen, setAskOpen] = useState(false);
+  const askRef = useRef<HTMLTextAreaElement>(null);
+  const toggleAsk = useCallback(() => setAskOpen((o) => !o), []);
+  useEffect(() => {
+    if (askOpen) askRef.current?.focus({ preventScroll: false });
+  }, [askOpen]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: новый слайд — поле закрыто
+  useEffect(() => setAskOpen(false), [slide, view]);
+
   const [transcript, setTranscript] = useState(() => localStorage.getItem(TRANSCRIPT_KEY) === "1");
   const toggleTranscript = useCallback(() => {
     setTranscript((v) => {
@@ -169,12 +180,13 @@ function Player({
       else if (e.key === " ") speech.toggle();
       else if (e.code === "KeyO") toggleOutline();
       else if (e.code === "KeyT") toggleTranscript();
+      else if (e.code === "KeyQ" && view === "slides") toggleAsk();
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, speech.toggle, toggleOutline, toggleTranscript]);
+  }, [next, prev, speech.toggle, toggleOutline, toggleTranscript, toggleAsk, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
@@ -218,11 +230,23 @@ function Player({
             transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
           >
             {view === "slides" && current ? (
-              <SlideView
-                slide={current}
-                pretestChoice={progress.steps[key]?.pretest[current.id]}
-                onPretestChoice={(i) => save({ pretest: { [current.id]: i } })}
-              />
+              <>
+                <SlideView
+                  slide={current}
+                  pretestChoice={progress.steps[key]?.pretest[current.id]}
+                  onPretestChoice={(i) => save({ pretest: { [current.id]: i } })}
+                />
+                <SlideQuestions
+                  courseId={courseId}
+                  step={step}
+                  slide={slide}
+                  progress={progress}
+                  onProgress={acceptProgress}
+                  open={askOpen}
+                  onClose={() => setAskOpen(false)}
+                  inputRef={askRef}
+                />
+              </>
             ) : (
               <QuizFlow
                 courseId={courseId}
@@ -245,6 +269,8 @@ function Player({
           onBackToSlides={() => setView("slides")}
           transcript={transcript}
           onToggleTranscript={toggleTranscript}
+          askOpen={askOpen}
+          onAsk={toggleAsk}
         />
       </div>
     </MotionConfig>

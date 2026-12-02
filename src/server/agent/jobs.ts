@@ -8,7 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AgentEvent, AgentJob, AgentJobRequest } from "../../lib/api.ts";
-import { Slug } from "../../schema/index.ts";
+import { Slug, StepKey } from "../../schema/index.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
 
@@ -21,11 +21,20 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
   }),
   z.strictObject({ kind: z.literal("add-goal"), course: Slug, goal: Text(500) }),
   z.strictObject({ kind: z.literal("review"), course: Slug }),
+  z.strictObject({
+    kind: z.literal("ask"),
+    course: Slug,
+    step: StepKey,
+    slide: z.number().int().min(0).optional(),
+    text: Text(2000),
+  }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
   prompt: string;
   effort: "low" | "medium" | "high";
+  /** skill — скилы /lesson и /review с правом записи; answer — только чтение, ответ текстом. */
+  mode: "skill" | "answer";
   signal: AbortSignal;
   onEvent: (e: Omit<AgentEvent, "at">) => void;
 };
@@ -36,24 +45,38 @@ export type Runner = (spec: RunSpec) => Promise<RunResult>;
 export class JobConflict extends Error {}
 
 /** Как превратить запрос из плеера в промпт для агента (скилы /lesson и /review). */
-export function describe(req: AgentJobRequest): { title: string; prompt: string; effort: RunSpec["effort"] } {
+export function describe(req: AgentJobRequest): {
+  title: string;
+  prompt: string;
+  effort: RunSpec["effort"];
+  mode: RunSpec["mode"];
+} {
   switch (req.kind) {
+    case "ask":
+      // Промпт с содержимым шага собирает app.ts (ask.ts) и передаёт в start().
+      return { title: "Вопрос по слайду", prompt: req.text, effort: "medium", mode: "answer" };
     case "next-step":
-      return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high" };
+      return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high", mode: "skill" };
     case "add-goal":
       return {
         title: "Новая цель",
         prompt: `/lesson ${req.course} хочу ещё разобраться в: ${req.goal}`,
         effort: "high",
+        mode: "skill",
       };
     case "new-course": {
       const goals = req.goals?.length
         ? `\n\nЧто хочу уметь в итоге:\n${req.goals.map((g) => `- ${g}`).join("\n")}`
         : "";
-      return { title: `Новый курс: ${req.topic}`, prompt: `/lesson ${req.topic}${goals}`, effort: "high" };
+      return {
+        title: `Новый курс: ${req.topic}`,
+        prompt: `/lesson ${req.topic}${goals}`,
+        effort: "high",
+        mode: "skill",
+      };
     }
     case "review":
-      return { title: "Разбор ответов", prompt: `/review ${req.course}`, effort: "medium" };
+      return { title: "Разбор ответов", prompt: `/review ${req.course}`, effort: "medium", mode: "skill" };
   }
 }
 
@@ -80,21 +103,33 @@ export class JobManager {
     return (this.opts.now?.() ?? new Date()).toISOString();
   }
 
-  private lockKey(req: AgentJobRequest) {
-    return req.kind === "new-course" ? "#new-course" : req.course;
+  /** Вопросы не мешают генерации и разбору (только читают), но идут по одному. */
+  private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
+    if (j.kind === "new-course") return "#new-course";
+    return j.kind === "ask" ? `#ask:${j.course}` : (j.course ?? "");
   }
 
   private running(key: string) {
-    return [...this.jobs.values()].find(
-      (j) => j.status === "running" && (j.kind === "new-course" ? "#new-course" : j.course) === key,
-    );
+    return [...this.jobs.values()].find((j) => j.status === "running" && this.lockKey(j) === key);
   }
 
-  start(req: AgentJobRequest): AgentJob {
-    const busy = this.running(this.lockKey(req));
+  /**
+   * Запустить задачу. `opts.prompt` заменяет промпт из describe() (для ask его собирает app.ts),
+   * `opts.after` выполняется после успешного ответа агента (для ask — запись ответа в прогресс);
+   * его ошибка делает задачу ошибочной.
+   */
+  start(
+    req: AgentJobRequest,
+    opts: { prompt?: string; question?: number; after?: (r: RunResult) => Promise<void> } = {},
+  ): AgentJob {
+    const busy = this.running(
+      this.lockKey({ kind: req.kind, course: req.kind === "new-course" ? undefined : req.course }),
+    );
     if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
 
-    const { title, prompt, effort } = describe(req);
+    const d = describe(req);
+    const { title, effort, mode } = d;
+    const prompt = opts.prompt ?? d.prompt;
     const job: AgentJob = {
       id: randomUUID(),
       kind: req.kind,
@@ -102,6 +137,7 @@ export class JobManager {
       title,
       status: "running",
       startedAt: this.now(),
+      ...(opts.question === undefined ? {} : { question: opts.question }),
       events: [],
     };
     this.jobs.set(job.id, job);
@@ -113,6 +149,7 @@ export class JobManager {
       .runner({
         prompt,
         effort,
+        mode,
         signal: abort.signal,
         onEvent: (e) => {
           const event = { ...e, at: this.now() };
@@ -120,11 +157,18 @@ export class JobManager {
           this.emit(job.id, { type: "event", event });
         },
       })
+      .then(async (r) => {
+        if (abort.signal.aborted) return { ok: false as const, cancelled: true };
+        await opts.after?.(r); // ошибка записи результата — ошибка задачи
+        return { ok: true as const, r };
+      })
       .then(
-        (r) => {
-          job.result = r.result;
-          job.costUsd = r.costUsd;
-          job.status = abort.signal.aborted ? "cancelled" : "done";
+        (x) => {
+          if (x.ok) {
+            job.result = x.r.result;
+            job.costUsd = x.r.costUsd;
+            job.status = "done";
+          } else job.status = "cancelled";
         },
         (e: unknown) => {
           job.status = abort.signal.aborted ? "cancelled" : "error";
@@ -143,6 +187,14 @@ export class JobManager {
       });
     this.done.set(job.id, run);
     return this.snapshot(job);
+  }
+
+  /** Какая задача мешает запустить эту (или undefined). */
+  busy(req: AgentJobRequest): AgentJob | undefined {
+    const j = this.running(
+      this.lockKey({ kind: req.kind, course: req.kind === "new-course" ? undefined : req.course }),
+    );
+    return j && this.snapshot(j);
   }
 
   get(id: string): AgentJob | undefined {

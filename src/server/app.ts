@@ -15,6 +15,7 @@ import type {
   StepResponse,
 } from "../lib/api.ts";
 import { Course, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import { buildAskPrompt } from "./agent/ask.ts";
 import { AgentJobRequestBody, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
@@ -225,9 +226,51 @@ export function createApp({ learningDir, staticDir, agent }: AppOptions) {
       return fail(c, 404, { error: `курс «${body.course}» не найден` });
     }
     try {
-      return c.json<AgentJob>(jobs.start(body), 202);
+      if (body.kind !== "ask") return c.json<AgentJob>(jobs.start(body), 202);
+
+      // Вопрос по слайду: записать вопрос → агент отвечает → ответ в тот же вопрос.
+      const busy = jobs.busy(body);
+      if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+      const [subtopic = "", stepId = ""] = body.step.split("/");
+      const course = await loadCourse(body.course);
+      const step = await loadStep(body.course, subtopic, stepId);
+      if (body.slide !== undefined && body.slide >= step.slides.length) {
+        return fail(c, 422, { error: `в шаге нет слайда ${body.slide + 1}` });
+      }
+      const dir = courseDir(body.course);
+      let index = -1;
+      const progress = await updateProgress(dir, body.course, (p) => {
+        const next = applyLearnerQuestion(p, body, new Date());
+        index = next.questions.length - 1;
+        return next;
+      });
+      const asked = progress.questions[index];
+      const prompt = buildAskPrompt({
+        course,
+        step,
+        stepFile: join(dir, subtopic, `${stepId}.json`),
+        vaultDir: join(learningDir, ".."),
+        slide: body.slide,
+        text: body.text,
+        progress,
+      });
+      const after = async ({ result }: { result: string }) => {
+        const answer = result.trim();
+        if (!answer) throw new Error("агент вернул пустой ответ");
+        await updateProgress(dir, body.course, (p) => {
+          const q = p.questions[index];
+          // Вопрос мог уже получить ответ через /review — тогда не трогаем.
+          if (!q || q.at !== asked?.at || q.text !== asked.text || q.answer) return p;
+          const questions = [...p.questions];
+          questions[index] = { ...q, answer, answeredAt: new Date().toISOString() };
+          return { ...p, questions };
+        });
+      };
+      return c.json<AgentJob>(jobs.start(body, { prompt, question: index, after }), 202);
     } catch (e) {
       if (e instanceof JobConflict) return fail(c, 409, { error: e.message });
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
+      if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
       throw e;
     }
   });
