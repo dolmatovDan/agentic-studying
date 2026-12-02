@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
-import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
+import { type useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import type { AgentJob } from "../../../lib/api.ts";
 import type { Progress, Step } from "../../../schema/index.ts";
 import { Markdown } from "../content/Markdown.tsx";
@@ -15,6 +15,7 @@ export function SlideQuestions({
   slide,
   progress,
   onProgress,
+  agent,
   onClose,
   inputRef,
 }: {
@@ -23,13 +24,14 @@ export function SlideQuestions({
   slide: number;
   progress: Progress;
   onProgress: (p: Progress) => void;
+  /** Задача-ответ живёт в плеере: панель можно закрыть, пока агент думает. */
+  agent: ReturnType<typeof useAgentJob>;
   onClose: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   const key = `${step.subtopic}/${step.id}`;
   const status = useAgentStatus();
   const refresh = async () => onProgress((await api.course(courseId)).progress);
-  const agent = useAgentJob({ course: courseId, kinds: ["ask"], onDone: refresh });
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
@@ -60,6 +62,13 @@ export function SlideQuestions({
   };
 
   useEffect(() => setError(agent.error), [agent.error]);
+
+  // Ответ мог прийти, пока панель была закрыта (или через /review) — перечитываем прогресс.
+  const unanswered = items.some(({ q }) => !q.answer);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: только при открытии панели и смене слайда
+  useEffect(() => {
+    if (unanswered && !agent.running) refresh().catch(() => {});
+  }, [slide]);
 
   // Новый вопрос или ответ — прокрутка к началу последнего вопроса.
   const listRef = useRef<HTMLDivElement>(null);

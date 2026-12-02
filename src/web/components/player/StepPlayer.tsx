@@ -2,6 +2,7 @@ import { MotionConfig, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useSpeech } from "@/lib/speech.ts";
+import { useAgentJob } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, stepHref } from "@/lib/use-hash-route.ts";
 import type { StepProgressPatch } from "../../../lib/api.ts";
@@ -131,6 +132,19 @@ function Player({
     writeSeq.current++;
     setProgress(p);
   }, []);
+
+  // Ответ агента на вопрос по слайду. Хук здесь, а не в панели вопросов: панель могут
+  // закрыть или переключить на «Текст», пока агент думает, — ответ всё равно подтянется.
+  const askJob = useAgentJob({
+    course: courseId,
+    kinds: ["ask"],
+    onDone: () => {
+      api.course(courseId).then(
+        (c) => acceptProgress(c.progress),
+        () => {},
+      );
+    },
+  });
 
   // Открытие шага: отмечаем, где ученик.
   // biome-ignore lint/correctness/useExhaustiveDependencies: только при открытии шага
@@ -278,6 +292,7 @@ function Player({
                 slide={slide}
                 progress={progress}
                 onProgress={acceptProgress}
+                agent={askJob}
                 onClose={() => setSide(null)}
                 inputRef={askRef}
               />
