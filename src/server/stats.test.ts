@@ -188,6 +188,62 @@ describe("computeStats", () => {
     });
   });
 
+  it("калибровка: доля верных по уверенности, частично — половина, pending и старое повторение не считаются", () => {
+    const single = (q: string, day: number, result: Attempt["result"], c: Attempt["confidence"]): Attempt => ({
+      ...attempt(q, day, result, c),
+      at: at(day, 9),
+    });
+    const s = computeStats(
+      [
+        data({
+          attempts: [
+            // Квиз (новый, с source): уверен — 2 верно, 1 частично; не уверен — неверно и pending.
+            { ...attempt("basics/01/q1", 1, "correct", "sure"), source: "quiz" },
+            { ...attempt("basics/01/q2", 1, "partial", "sure"), source: "quiz" },
+            { ...attempt("basics/02/q1", 2, "correct", "sure"), source: "quiz" },
+            { ...attempt("basics/02/q2", 2, "wrong", "unsure"), source: "quiz" },
+            { ...attempt("basics/02/q3", 2, "pending", "unsure"), source: "quiz" },
+            // Старый квиз без source: два ответа шага с одним at — «не уверен» засчитывается.
+            attempt("merge/01/q1", 3, "correct", "unsure"),
+            attempt("merge/01/q2", 3, "wrong", "guess"),
+            // Старое повторение: одиночное «не уверен» без source — заглушка, не считается.
+            single("basics/01/q1", 4, "wrong", "unsure"),
+            // Новое повторение с выбранной уверенностью.
+            { ...single("basics/01/q2", 5, "wrong", "sure"), source: "review" },
+          ],
+        }),
+      ],
+      [],
+      NOW,
+      {
+        schemaVersion: 1,
+        attempts: [
+          { question: "os/08-rcu/q1", at: at(6), answer: "x", result: "correct", confidence: "guess" },
+          { question: "os/08-rcu/q2", at: at(6), answer: 1, result: "wrong" }, // без уверенности — пропуск
+        ],
+        reviewQueue: [],
+      },
+    );
+    expect(s.calibration).toEqual({
+      buckets: [
+        { confidence: "sure", answers: 4, correct: 2, partial: 1, wrong: 1, share: 0.63 },
+        { confidence: "unsure", answers: 2, correct: 1, partial: 0, wrong: 1, share: 0.5 },
+        { confidence: "guess", answers: 2, correct: 1, partial: 0, wrong: 1, share: 0.5 },
+      ],
+      excluded: 2,
+    });
+  });
+
+  it("калибровка без ответов — пустые корзины", () => {
+    const s = computeStats([data({})], [], NOW);
+    expect(s.calibration.buckets.map((b) => [b.confidence, b.answers, b.share])).toEqual([
+      ["sure", 0, null],
+      ["unsure", 0, null],
+      ["guess", 0, null],
+    ]);
+    expect(s.calibration.excluded).toBe(0);
+  });
+
   it("parseUsage пропускает битые строки", () => {
     const text = [
       JSON.stringify({ at: at(1), kind: "ask", status: "done", costUsd: 0.1 }),

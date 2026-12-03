@@ -160,6 +160,7 @@ export function applyQuizSubmission(progress: Progress, step: Step, body: QuizSu
       answer: typeof a.answer === "string" ? a.answer.trim() : a.answer,
       confidence: a.confidence,
       result,
+      source: "quiz" as const,
     };
   });
 

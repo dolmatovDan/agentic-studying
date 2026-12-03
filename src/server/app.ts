@@ -25,8 +25,9 @@ import type {
   UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../lib/api.ts";
-import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import { Confidence, Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
+import { buildAskCardPrompt, type CardSource } from "./agent/ask-card.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
 import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
 import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
@@ -97,6 +98,8 @@ const ReviewAnswerBody = z.strictObject({
   card: z.string().min(3).max(300),
   answer: z.union([z.number().int().min(0), z.string().trim().min(1).max(4000)]),
   grade: Grade.optional(),
+  /** Уверенность до ответа; старые клиенты её не шлют. */
+  confidence: Confidence.optional(),
 });
 const StepParams = z.object({ id: Slug, subtopic: Slug, step: StepId });
 const AttemptParams = z.object({ id: Slug, index: z.coerce.number().int().min(0) });
@@ -364,12 +367,14 @@ export function createApp({
       if (card.source.kind === "course") {
         const key = body.card.split(":")[2] as string;
         const p = await updateProgress(courseDir(card.source.course), card.source.course, (pr) =>
-          applyCourseReview(pr, key, answer, result, now),
+          applyCourseReview(pr, key, answer, result, now, body.confidence),
         );
         due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
       } else {
         const key = body.card.slice(2);
-        const p = await updateLectureProgress(learningDir, (pr) => applyLectureReview(pr, key, answer, result, now));
+        const p = await updateLectureProgress(learningDir, (pr) =>
+          applyLectureReview(pr, key, answer, result, now, body.confidence),
+        );
         due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
       }
       return c.json<ReviewAnswerResponse>({ result, due, days: daysUntil(due, now) });
@@ -635,6 +640,39 @@ export function createApp({
           jobs.start(body, { prompt: buildCheckPrompt(card.question, body.answer, context) }),
           202,
         );
+      }
+      if (body.kind === "ask-card") {
+        // Вопрос по карточке повторения: ответ агента живёт в задаче, в прогресс не пишется.
+        const card = await loadCard(body.card);
+        const q = card.question;
+        const fits =
+          q.type === "mcq"
+            ? typeof body.answer === "number" && body.answer < q.options.length
+            : typeof body.answer === "string";
+        if (!fits) return fail(c, 422, { error: "ответ не подходит к вопросу карточки" });
+        let source: CardSource;
+        if (card.source.kind === "course") {
+          const [subtopic = "", stepId = ""] = (body.card.split(":")[2] ?? "").split("/");
+          source = {
+            kind: "course",
+            course: await loadCourse(card.source.course),
+            step: await loadStep(card.source.course, subtopic, stepId),
+            stepFile: join(courseDir(card.source.course), subtopic, `${stepId}.json`),
+            vaultDir: join(learningDir, ".."),
+          };
+        } else {
+          const { lectureTitle, path, section } = card.source;
+          source = { kind: "lecture", lectureTitle, path, section };
+        }
+        const prompt = buildAskCardPrompt({
+          question: q,
+          answer: body.answer,
+          result: q.type === "mcq" ? undefined : body.result,
+          source,
+          history: body.history ?? [],
+          text: body.text,
+        });
+        return c.json<AgentJob>(jobs.start(body, { prompt }), 202);
       }
       if (body.kind === "notes") {
         const busy = jobs.busy(body);

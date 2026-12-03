@@ -167,6 +167,13 @@
               "text",
               "at"
             ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "quiz",
+              "review"
+            ]
           }
         },
         "required": [

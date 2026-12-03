@@ -11,7 +11,7 @@ import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import type { AgentEvent, AgentJob, AgentJobRequest, AgentUsageRecord } from "../../lib/api.ts";
-import { LectureKey, Slug, StepKey } from "../../schema/index.ts";
+import { Grade, LectureKey, Slug, StepKey } from "../../schema/index.ts";
 import { AttachmentName, MAX_IMAGES } from "../attachments.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
@@ -66,6 +66,17 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("check"), card: z.string().min(3).max(300), answer: Text(4000) }),
   z.strictObject({ kind: z.literal("grade"), course: Slug, step: StepKey }),
   z.strictObject({ kind: z.literal("mistake"), course: Slug, step: StepKey }),
+  z.strictObject({
+    kind: z.literal("ask-card"),
+    card: z.string().min(3).max(300),
+    text: Text(2000),
+    answer: z.union([z.number().int().min(0), z.string().trim().min(1).max(4000)]),
+    result: Grade.optional(),
+    history: z
+      .array(z.strictObject({ q: z.string().max(2000), a: z.string().max(8000) }))
+      .max(6)
+      .optional(),
+  }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -109,6 +120,9 @@ export function describe(req: AgentJobRequest): {
       return { title: "Разбор ошибок «уверен, но ошибся»", prompt: req.step, effort: "low", mode: "answer" };
     case "check":
       return { title: "Проверка ответа", prompt: req.answer, effort: "low", mode: "answer" };
+    case "ask-card":
+      // Промпт с карточкой и источником собирает app.ts (ask-card.ts).
+      return { title: "Вопрос по карточке", prompt: req.text, effort: "low", mode: "answer" };
     case "next-step":
       return { title: "Следующий шаг", prompt: `/lesson ${req.course}`, effort: "high", mode: "skill" };
     case "add-goal":
@@ -164,16 +178,19 @@ export class JobManager {
 
   /**
    * Вопросы и конспект не мешают генерации и разбору (агент только читает, пишет сервер),
-   * но идут по одному каждого вида.
+   * но идут по одному каждого вида. Вопрос по карточке ничего не пишет — без блокировки
+   * (undefined): отменённый при переходе к следующей карточке не мешает спросить снова.
    */
-  private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
+  private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string | undefined {
+    if (j.kind === "ask-card") return undefined;
     if (j.kind === "new-course") return "#new-course";
     if (["ask", "notes", "grade", "mistake"].includes(j.kind)) return `#${j.kind}:${j.course}`;
     if (j.kind === "lecture-cards" || j.kind === "check") return `#${j.kind}`;
     return j.course ?? "";
   }
 
-  private running(key: string) {
+  private running(key: string | undefined) {
+    if (key === undefined) return undefined;
     return [...this.jobs.values()].find((j) => j.status === "running" && this.lockKey(j) === key);
   }
 

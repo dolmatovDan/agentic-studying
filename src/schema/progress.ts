@@ -19,6 +19,7 @@ export const StepProgress = z.object({
 });
 
 export const Confidence = z.enum(["sure", "unsure", "guess"]);
+export type Confidence = z.infer<typeof Confidence>;
 
 /** Проверка открытого ответа командой /review. */
 export const ClaudeReview = z.object({
@@ -54,6 +55,12 @@ export const Attempt = z.object({
       at: IsoDateTime,
     })
     .optional(),
+  /**
+   * Откуда попытка: `quiz` — квиз шага, `review` — сессия повторения, где ученик выбрал
+   * уверенность. Без поля — записи до его появления или повторение без выбора уверенности
+   * (там `confidence` — заглушка "unsure", для калибровки она не годится).
+   */
+  source: z.enum(["quiz", "review"]).optional(),
 });
 
 /** Вопрос ученика по шагу. Ответ дописывает /review. */

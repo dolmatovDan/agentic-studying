@@ -3,7 +3,14 @@ import { api } from "@/lib/api.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
-import type { ActivityDay, AgentJobKind, AnswerTally, StatsResponse, WeakSpot } from "../../lib/api.ts";
+import type {
+  ActivityDay,
+  AgentJobKind,
+  AnswerTally,
+  CalibrationBucket,
+  StatsResponse,
+  WeakSpot,
+} from "../../lib/api.ts";
 import { useTitle } from "../lib/use-title.ts";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
@@ -19,6 +26,7 @@ const KIND_LABEL: Record<AgentJobKind, string> = {
   check: "проверка ответа",
   grade: "проверка квиза",
   mistake: "разбор ошибки",
+  "ask-card": "вопрос по карточке",
 };
 
 const graded = (t: AnswerTally) => t.correct + t.partial + t.wrong;
@@ -61,6 +69,7 @@ export function StatsPage() {
 
       <Activity days={s.activity.days} />
       <Accuracy accuracy={s.accuracy} />
+      <Calibration calibration={s.calibration} />
       <Weak weak={s.weak} />
       <Agent agent={s.agent} />
 
@@ -221,6 +230,89 @@ function Accuracy({ accuracy }: { accuracy: StatsResponse["accuracy"] }) {
             </div>
           ))}
         </div>
+      )}
+    </Card>
+  );
+}
+
+/* ---------------- Калибровка ---------------- */
+
+const CONFIDENCE_LABEL: Record<CalibrationBucket["confidence"], string> = {
+  sure: "Уверен",
+  unsure: "Не уверен",
+  guess: "Угадал",
+};
+
+/** Меньше ответов — вывод не делаем. */
+const CALIBRATION_MIN = 5;
+
+/** Вывод по одной уверенности: «когда уверен — прав в 70%: переоцениваешь себя». */
+function calibrationVerdict(b: CalibrationBucket): string {
+  if (b.share === null || b.answers < CALIBRATION_MIN) return "мало ответов для вывода";
+  const p = `${Math.round(b.share * 100)}%`;
+  if (b.confidence === "sure") {
+    if (b.share >= 0.85) return `когда уверен — прав в ${p}: уверенности можно верить`;
+    if (b.share >= 0.65) return `когда уверен — прав в ${p}: немного переоцениваешь себя`;
+    return `когда уверен — прав лишь в ${p}: переоцениваешь себя, «знаю» стоит перепроверять`;
+  }
+  if (b.confidence === "unsure") {
+    if (b.share >= 0.75) return `когда не уверен — всё равно прав в ${p}: недооцениваешь себя`;
+    if (b.share >= 0.4) return `когда не уверен — прав в ${p}: сомнения по делу`;
+    return `когда не уверен — прав в ${p}: сомнения оправданы, это материал для повторения`;
+  }
+  if (b.share >= 0.5) return `наугад — прав в ${p}: похоже, знаешь больше, чем думаешь`;
+  return `наугад — прав в ${p}: догадки честно отмечены`;
+}
+
+/** Общий вывод: отличается ли «уверен» от «не уверен» по правильности. */
+function calibrationSummary(buckets: CalibrationBucket[]): string | undefined {
+  const sure = buckets.find((b) => b.confidence === "sure");
+  const unsure = buckets.find((b) => b.confidence === "unsure");
+  if (!sure || !unsure || sure.share === null || unsure.share === null) return undefined;
+  if (sure.answers < CALIBRATION_MIN || unsure.answers < CALIBRATION_MIN) return undefined;
+  if (sure.share <= unsure.share + 0.05) {
+    return "Пока уверенность почти не говорит о правильности: прежде чем нажать «уверен», вспомни, откуда ты это знаешь.";
+  }
+  return "Уверенность работает как сигнал: «уверен» верно заметно чаще, чем «не уверен».";
+}
+
+function Calibration({ calibration }: { calibration: StatsResponse["calibration"] }) {
+  const { buckets, excluded } = calibration;
+  const summary = calibrationSummary(buckets);
+  return (
+    <Card title="Калибровка уверенности">
+      {buckets.every((b) => b.answers === 0) ? (
+        <p className="text-sm text-muted">Пока нет проверенных ответов с отметкой уверенности.</p>
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-muted">
+            Совпадает ли уверенность с правильностью — по квизам и повторению. Частично верный ответ — половина.
+          </p>
+          <ul className="grid gap-3">
+            {buckets.map((b) => (
+              <li key={b.confidence} className="text-sm">
+                <div className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3">
+                  <span className="font-medium">{CONFIDENCE_LABEL[b.confidence]}</span>
+                  <TallyBar t={{ ...b, pending: 0 }} />
+                  <span className="text-muted tabular-nums">
+                    <b className="text-text">{b.share === null ? "—" : `${Math.round(b.share * 100)}%`}</b> из{" "}
+                    {b.answers}
+                  </span>
+                </div>
+                {b.answers > 0 && (
+                  <div className="mt-0.5 pl-[108px] text-muted max-md:pl-0">{calibrationVerdict(b)}</div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {summary && <p className="mt-4 text-sm">{summary}</p>}
+        </>
+      )}
+      {excluded > 0 && (
+        <p className="mt-3 text-xs text-muted">
+          Не учтено {excluded} {plural(excluded, "старый ответ", "старых ответа", "старых ответов")} повторения — тогда
+          уверенность не спрашивали.
+        </p>
       )}
     </Card>
   );
