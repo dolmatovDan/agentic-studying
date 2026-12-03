@@ -56,7 +56,8 @@ export function Outline({
                 {status === "now" && <SlidesMini slide={slide} count={slideCount} inQuiz={inQuiz} />}
               </>
             );
-            const cls = "grid grid-cols-[26px_1fr] items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm leading-[1.4]";
+            const cls =
+              "grid grid-cols-[26px_minmax(0,1fr)] items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm leading-[1.4]";
             return (
               <li key={s.id}>
                 {status === "done" || status === "open" ? (
@@ -109,9 +110,12 @@ function SlidesMini({ slide, count, inQuiz }: { slide: number; count: number; in
     <div className="col-start-2 mt-1.5 flex gap-1" aria-hidden>
       {Array.from({ length: count }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: отрезки шкалы не переупорядочиваются
-        <span key={i} className={cn("h-1 w-[18px] rounded-xs bg-line", (inQuiz || i <= slide) && "bg-accent")} />
+        <span
+          key={i}
+          className={cn("h-1 max-w-[18px] min-w-0 flex-1 rounded-xs bg-line", (inQuiz || i <= slide) && "bg-accent")}
+        />
       ))}
-      <span title="Квиз" className={cn("h-1 w-[18px] rounded-xs bg-line", inQuiz && "bg-accent")} />
+      <span title="Квиз" className={cn("h-1 max-w-[18px] min-w-0 flex-1 rounded-xs bg-line", inQuiz && "bg-accent")} />
     </div>
   );
 }
