@@ -4,11 +4,13 @@ import { notifyCoursesChanged } from "@/lib/courses-events.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, reviewHref } from "@/lib/use-hash-route.ts";
+import { useTitle } from "../lib/use-title.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { emptyMaterials, MaterialsInput, toMaterials } from "./MaterialsInput.tsx";
 
 /** Главная: новый курс по теме — план и первый шаг генерирует агент (/lesson). */
 export function NewCourse() {
+  useTitle("Новый курс");
   const status = useAgentStatus();
   const [topic, setTopic] = useState("");
   const [goals, setGoals] = useState("");

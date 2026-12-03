@@ -6,6 +6,7 @@ import { useFetch } from "@/lib/use-fetch.ts";
 import { homeHref, stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { Course, Progress } from "../../schema/index.ts";
+import { useTitle } from "../lib/use-title.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { emptyMaterials, MaterialsInput, toMaterials } from "./MaterialsInput.tsx";
@@ -27,6 +28,7 @@ function stepStatus(key: string, generated: Set<string>, progress: Progress): St
 
 export function CoursePlan({ courseId }: { courseId: string }) {
   const [state, reload] = useFetch(() => api.course(courseId), [courseId]);
+  useTitle(state.status === "ok" ? state.data.course.title : courseId);
 
   if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
   if (state.status === "error") return <ErrorBox error={state.error} />;

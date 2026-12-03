@@ -6,6 +6,7 @@ import { lecturesHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { ReviewCard } from "../../lib/api.ts";
 import type { Grade } from "../../schema/index.ts";
+import { useTitle } from "../lib/use-title.ts";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 
@@ -37,6 +38,8 @@ export function ReviewPage() {
   const [state, reload] = useFetch(api.review, []);
   const [index, setIndex] = useState(0);
   const [done, setDone] = useState<{ grade: Grade; days: number }[]>([]);
+  const left = state.status === "ok" ? Math.max(0, state.data.cards.length - index) : 0;
+  useTitle(left > 0 && `(${left})`, "Повторение");
 
   if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
   if (state.status === "error") return <ErrorBox error={state.error} />;

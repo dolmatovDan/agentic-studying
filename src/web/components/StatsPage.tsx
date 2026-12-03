@@ -4,6 +4,7 @@ import { useFetch } from "@/lib/use-fetch.ts";
 import { stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { ActivityDay, AgentJobKind, AnswerTally, StatsResponse, WeakSpot } from "../../lib/api.ts";
+import { useTitle } from "../lib/use-title.ts";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 
@@ -36,6 +37,7 @@ const sectionTitle = "mb-3 text-xs font-semibold tracking-wider text-accent uppe
 
 export function StatsPage() {
   const [state] = useFetch(api.stats, []);
+  useTitle("Статистика");
   if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
   if (state.status === "error") return <ErrorBox error={state.error} />;
   const s = state.data;

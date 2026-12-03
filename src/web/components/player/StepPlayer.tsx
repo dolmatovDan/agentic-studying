@@ -7,6 +7,7 @@ import { courseHref, stepHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { StepProgressPatch } from "../../../lib/api.ts";
 import type { Course, Progress, Step } from "../../../schema/index.ts";
+import { useTitle } from "../../lib/use-title.ts";
 import { ErrorBox } from "../ErrorBox.tsx";
 import { QuizFlow } from "../quiz/QuizFlow.tsx";
 import { SlideView } from "../slides/SlideView.tsx";
@@ -117,6 +118,7 @@ function Player({
   const [progress, setProgress] = useState(initialProgress);
   const [slide, setSlide] = useState(() => resumeSlide(initialProgress, key, total));
   const [view, setView] = useState<"slides" | "quiz">(initialView);
+  useTitle(view === "quiz" ? `Квиз: ${step.title}` : step.title, course.title);
   // Экран — в адресе (`…/quiz`): перезагрузка возвращает туда же. replaceState не плодит историю.
   useEffect(() => {
     const base = stepHref(courseId, at.subtopic, at.step);

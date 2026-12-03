@@ -3,6 +3,7 @@ import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { reviewHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
+import { useTitle } from "../lib/use-title.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 
@@ -11,6 +12,7 @@ const obsidianHref = (path: string) => `obsidian://open?path=${encodeURIComponen
 /** Конспекты из vault/lectures: по кнопке агент делает к лекции вопросы для повторения. */
 export function LecturesPage() {
   const [state, reload] = useFetch(api.lectures, []);
+  useTitle("Лекции");
   const status = useAgentStatus();
   const agent = useAgentJob({ kinds: ["lecture-cards"], onDone: () => reload() });
 
