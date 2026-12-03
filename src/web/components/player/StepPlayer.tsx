@@ -221,7 +221,7 @@ function Player({
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]"
+        className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] transition-[grid-template-columns] duration-200 ease-out motion-reduce:transition-none"
         style={{ gridTemplateColumns: `${outlineOpen ? "280px" : "0"} minmax(0,1fr) ${sideShown ? "380px" : "0"}` }}
       >
         <Topbar
