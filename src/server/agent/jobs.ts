@@ -45,6 +45,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     step: StepKey,
     slide: z.number().int().min(0).optional(),
     text: Text(2000),
+    quote: Text(2000).optional(),
   }),
   z.strictObject({ kind: z.literal("notes"), course: Slug, step: StepKey }),
   z.strictObject({ kind: z.literal("lecture-cards"), lecture: LectureKey }),

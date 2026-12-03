@@ -18,6 +18,8 @@ export function SlideQuestions({
   agent,
   onClose,
   inputRef,
+  quote,
+  onClearQuote,
 }: {
   courseId: string;
   step: Step;
@@ -28,6 +30,9 @@ export function SlideQuestions({
   agent: ReturnType<typeof useAgentJob>;
   onClose: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** Выделенный на слайде фрагмент, к которому относится вопрос. */
+  quote?: string;
+  onClearQuote: () => void;
 }) {
   const key = `${step.subtopic}/${step.id}`;
   const status = useAgentStatus();
@@ -48,12 +53,13 @@ export function SlideQuestions({
     setError(undefined);
     try {
       if (status?.configured) {
-        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t });
+        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t, quote });
         await refresh(); // вопрос уже записан сервером — показываем его сразу
       } else {
-        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t }));
+        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t, quote }));
       }
       setText("");
+      onClearQuote();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -92,6 +98,7 @@ export function SlideQuestions({
         )}
         {items.map(({ q, index }) => (
           <div key={q.at + q.text} className="min-w-0">
+            {q.quote && <Quote text={q.quote} />}
             <div className="text-[15px] font-medium [overflow-wrap:anywhere]">
               <span className="mr-2 text-accent">?</span>
               {q.text}
@@ -114,10 +121,11 @@ export function SlideQuestions({
             send();
           }}
         >
+          {quote && <Quote text={quote} onRemove={onClearQuote} />}
           <textarea
             ref={inputRef}
             className="block min-h-[64px] w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-2.5 text-[15px] placeholder:text-muted/70 focus:border-accent focus:outline-none"
-            placeholder="Что непонятно на этом слайде?"
+            placeholder={quote ? "Что непонятно в этом фрагменте?" : "Что непонятно на этом слайде?"}
             aria-label="Вопрос по слайду"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -168,6 +176,20 @@ function Pending({ job, configured }: { job: AgentJob | undefined; configured: b
   return (
     <div className="mt-1.5 text-sm text-warn">
       ● {configured ? "Ответ не пришёл — появится после /review" : "Ответ появится после /review"}
+    </div>
+  );
+}
+
+/** Цитата со слайда: над вопросом в списке и в форме (с крестиком). */
+function Quote({ text, onRemove }: { text: string; onRemove?: () => void }) {
+  return (
+    <div className="mb-2 flex items-start gap-2 rounded-r-lg border-l-[3px] border-line bg-surface-2 px-3 py-2 text-[13px] text-muted">
+      <span className="line-clamp-4 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">{text}</span>
+      {onRemove && (
+        <button type="button" onClick={onRemove} aria-label="Убрать цитату" className="hover:text-text">
+          ✕
+        </button>
+      )}
     </div>
   );
 }

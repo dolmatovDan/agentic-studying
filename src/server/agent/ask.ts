@@ -14,6 +14,8 @@ export type AskContext = {
   vaultDir: string;
   slide?: number;
   text: string;
+  /** Фрагмент слайда, который ученик выделил. */
+  quote?: string;
   progress: Progress;
 };
 
@@ -65,6 +67,16 @@ export function buildAskPrompt(c: AskContext): string {
   if (earlier.length) {
     out.push("", "Раньше по этому шагу ученик спрашивал (не повторяй, но можешь опираться):");
     for (const q of earlier) out.push(`- В: ${q.text}`, `  О: ${(q.answer ?? "").replace(/\s+/g, " ").slice(0, 400)}`);
+  }
+  if (c.quote?.trim()) {
+    out.push(
+      "",
+      "Ученик выделил на слайде этот фрагмент и спрашивает именно про него:",
+      ...c.quote
+        .trim()
+        .split("\n")
+        .map((l) => `> ${l}`),
+    );
   }
   out.push(
     "",

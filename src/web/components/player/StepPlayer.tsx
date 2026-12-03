@@ -12,6 +12,7 @@ import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
 import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
+import { SelectionAsk, selectedTextIn } from "./SelectionAsk.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { SlideQuestions } from "./SlideQuestions.tsx";
 import { Topbar } from "./Topbar.tsx";
@@ -183,6 +184,14 @@ function Player({
   const [side, setSide] = useState(() => localStorage.getItem(SIDE_KEY) === "questions");
   useEffect(() => localStorage.setItem(SIDE_KEY, side ? "questions" : ""), [side]);
   const toggleSide = useCallback(() => setSide((cur) => !cur), []);
+  // Цитата из слайда для вопроса: выделил текст → «Спросить» (или Q).
+  const [quote, setQuote] = useState<string>();
+  const askAbout = useCallback((q: string) => {
+    setQuote(q);
+    setSide(true);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: цитата относится к слайду
+  useEffect(() => setQuote(undefined), [slide, view]);
   const askRef = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: фокус в поле при открытии вкладки и смене слайда
   useEffect(() => {
@@ -207,13 +216,18 @@ function Player({
       if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") prev();
       else if (e.code === "KeyO") toggleOutline();
-      else if (e.code === "KeyQ" && view === "slides") toggleSide();
-      else return;
+      else if (e.code === "KeyQ" && view === "slides") {
+        const sel = selectedTextIn(stageRef.current);
+        if (sel) {
+          askAbout(sel);
+          window.getSelection()?.removeAllRanges();
+        } else toggleSide();
+      } else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, toggleOutline, toggleSide, view]);
+  }, [next, prev, toggleOutline, toggleSide, askAbout, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
@@ -286,11 +300,14 @@ function Player({
               agent={askJob}
               onClose={() => setSide(false)}
               inputRef={askRef}
+              quote={quote}
+              onClearQuote={() => setQuote(undefined)}
             />
           </SidePanel>
         ) : (
           <div />
         )}
+        {view === "slides" && <SelectionAsk containerRef={stageRef} onAsk={askAbout} />}
         <Dock
           view={view}
           slide={slide}

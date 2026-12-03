@@ -82,7 +82,7 @@ export type SelfRubricPatch = { selfRubric: number[] };
  * `POST /api/courses/:id/progress/questions`
  * Вопрос ученика по шагу; ответ позже допишет /review.
  */
-export type LearnerQuestionInput = { step: string; slide?: number; text: string };
+export type LearnerQuestionInput = { step: string; slide?: number; text: string; quote?: string };
 
 /* ================================================================
    Агент (Claude Agent SDK): генерация уроков и разбор ответов из плеера.
@@ -105,7 +105,7 @@ export type AgentJobRequest =
   | { kind: "add-goal"; course: string; goal: string; materials?: Materials }
   | { kind: "review"; course: string }
   /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
-  | { kind: "ask"; course: string; step: string; slide?: number; text: string }
+  | { kind: "ask"; course: string; step: string; slide?: number; text: string; quote?: string }
   /** Раздел конспекта по шагу: агент пишет текст, сервер вставляет его в `<курс>/konspekt.md`. */
   | { kind: "notes"; course: string; step: string }
   /** Вопросы по конспекту лекции `<курс-лекций>/<NN-slug>` → `_lectures/…json`. */

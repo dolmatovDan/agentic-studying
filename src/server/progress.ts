@@ -37,6 +37,7 @@ export const LearnerQuestionBody = z.strictObject({
   step: StepKey,
   slide: z.number().int().min(0).optional(),
   text: z.string().trim().min(1, "пустой вопрос"),
+  quote: z.string().trim().min(1).max(2000).optional(),
 }) satisfies z.ZodType<LearnerQuestionInput>;
 
 /* ================================================================
@@ -200,6 +201,7 @@ export function applyLearnerQuestion(progress: Progress, body: LearnerQuestionIn
         step: body.step,
         ...(body.slide === undefined ? {} : { slide: body.slide }),
         text: body.text.trim(),
+        ...(body.quote?.trim() ? { quote: body.quote.trim() } : {}),
         at: now.toISOString(),
       },
     ],

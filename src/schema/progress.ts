@@ -52,6 +52,8 @@ export const LearnerQuestion = z.object({
   /** Индекс слайда, если вопрос задан со слайда (а не с экрана разбора). */
   slide: z.number().int().min(0).optional(),
   text: z.string().min(1),
+  /** Фрагмент слайда, который ученик выделил и процитировал в вопросе. */
+  quote: z.string().optional(),
   at: IsoDateTime,
   answer: Markdown.optional(),
   answeredAt: IsoDateTime.optional(),

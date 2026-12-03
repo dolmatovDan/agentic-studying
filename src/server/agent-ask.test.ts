@@ -54,6 +54,20 @@ describe("вопрос по слайду", () => {
     expect(jobs.get(job.id)?.status).toBe("done");
   });
 
+  it("цитата со слайда сохраняется в вопросе и попадает в промпт", async () => {
+    const { jobs, ask, specs } = setup(async () => "Ответ.");
+    const before = readProgress().questions.length;
+    const res = await ask({ slide: 1, text: "Почему так?", quote: "  Программа не хранит\nсостояние  " });
+    const job = (await res.json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(specs[0]?.prompt).toContain("выделил на слайде этот фрагмент");
+    expect(specs[0]?.prompt).toContain("> Программа не хранит\n> состояние");
+    expect(readProgress().questions[before]).toMatchObject({
+      text: "Почему так?",
+      quote: "Программа не хранит\nсостояние",
+    });
+  });
+
   it("ошибка агента — вопрос остаётся без ответа (ответит /review)", async () => {
     const { jobs, ask } = setup(async () => {
       throw new Error("rate_limit");

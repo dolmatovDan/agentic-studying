@@ -568,6 +568,7 @@ export function createApp({
         vaultDir: join(learningDir, ".."),
         slide: body.slide,
         text: body.text,
+        quote: body.quote,
         progress,
       });
       const after = async ({ result }: { result: string }) => {
