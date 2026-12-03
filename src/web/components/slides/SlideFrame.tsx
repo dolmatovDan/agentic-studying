@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Slide, Source } from "../../../schema/index.ts";
+import { Markdown } from "../content/Markdown.tsx";
 
 function SourceItem({ source }: { source: Source }) {
   if (source.kind === "web") {
@@ -37,6 +38,7 @@ export function SlideFrame({ slide, children }: { slide: Slide; children: ReactN
         </div>
       )}
       <h1 className="mb-[22px] text-[1.9rem] leading-[1.15] font-[650] tracking-[-0.01em]">{slide.title}</h1>
+      {slide.lead && <Markdown className="mb-6 text-[1.08em] leading-relaxed text-text/90">{slide.lead}</Markdown>}
       {children}
       {sources.length > 0 && (
         <div className="absolute right-5 bottom-3.5 left-12 flex flex-wrap justify-end gap-x-1.5 text-right text-xs text-muted">

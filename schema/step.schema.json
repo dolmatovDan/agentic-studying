@@ -43,6 +43,10 @@
               "title": {
                 "type": "string"
               },
+              "lead": {
+                "type": "string",
+                "minLength": 1
+              },
               "narration": {
                 "type": "string"
               },
@@ -175,6 +179,10 @@
               },
               "title": {
                 "type": "string"
+              },
+              "lead": {
+                "type": "string",
+                "minLength": 1
               },
               "narration": {
                 "type": "string"
@@ -323,6 +331,10 @@
               "title": {
                 "type": "string"
               },
+              "lead": {
+                "type": "string",
+                "minLength": 1
+              },
               "narration": {
                 "type": "string"
               },
@@ -445,6 +457,10 @@
               },
               "title": {
                 "type": "string"
+              },
+              "lead": {
+                "type": "string",
+                "minLength": 1
               },
               "narration": {
                 "type": "string"
@@ -610,6 +626,10 @@
               },
               "title": {
                 "type": "string"
+              },
+              "lead": {
+                "type": "string",
+                "minLength": 1
               },
               "narration": {
                 "type": "string"
