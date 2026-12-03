@@ -13,6 +13,7 @@ export function Topbar({
   progress,
   outlineOpen,
   onToggleOutline,
+  current,
 }: {
   course: Course;
   subtopic: Subtopic;
@@ -22,6 +23,8 @@ export function Topbar({
   progress: Progress;
   outlineOpen: boolean;
   onToggleOutline: () => void;
+  /** Насколько пройден текущий шаг, 0..1 (слайды + квиз). */
+  current: number;
 }) {
   const currentKey = `${subtopic.id}/${stepId}`;
   const stepNo = subtopic.steps.findIndex((s) => s.id === stepId) + 1;
@@ -42,17 +45,22 @@ export function Topbar({
           Шаг {stepNo} · {stepTitle}
         </b>
       </nav>
-      <div className="ml-auto flex max-w-[280px] flex-1 gap-1" title="Шаги подтемы">
-        {subtopic.steps.map((s) => {
+      <div className="ml-auto flex max-w-[280px] flex-1 gap-1">
+        {subtopic.steps.map((s, i) => {
           const status = outlineStatus(`${subtopic.id}/${s.id}`, currentKey, generated, progress);
+          const pct = Math.round(Math.min(1, Math.max(0, current)) * 100);
           return (
             <i
               key={s.id}
-              className={cn(
-                "h-[5px] flex-1 rounded-[3px] bg-surface-2",
-                status === "done" && "bg-accent",
-                status === "now" && "bg-[linear-gradient(90deg,var(--accent)_50%,var(--surface-2)_50%)]",
-              )}
+              title={`Шаг ${i + 1}: ${status === "done" ? "пройден" : status === "now" ? `сейчас, ${pct}%` : "впереди"}`}
+              className={cn("h-[5px] flex-1 rounded-[3px] bg-surface-2", status === "done" && "bg-accent")}
+              style={
+                status === "now"
+                  ? {
+                      background: `linear-gradient(90deg, var(--accent) ${pct}%, var(--surface-2) ${pct}%)`,
+                    }
+                  : undefined
+              }
             />
           );
         })}

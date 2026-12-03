@@ -287,6 +287,7 @@ function Player({
           progress={progress}
           outlineOpen={outlineOpen}
           onToggleOutline={toggleOutline}
+          current={view === "quiz" || progress.steps[key]?.status === "done" ? 1 : (slide + 1) / (total + 1)}
         />
         <Outline
           open={outlineOpen}
