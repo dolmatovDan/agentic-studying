@@ -44,7 +44,7 @@ export const TextSlide = z.object({
   body: Markdown,
   /** Карточки под текстом, например для сравнения. */
   cards: z.array(Card).max(4).optional(),
-  /** Markdown под карточками. */
+  /** Мостик к следующему слайду (плеер подписывает «Дальше»). */
   footer: Markdown.optional(),
 });
 

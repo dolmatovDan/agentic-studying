@@ -23,9 +23,10 @@ export function TextSlide({ slide }: { slide: SlideOf<"text"> }) {
         </div>
       )}
       {slide.footer && (
-        <Markdown className="mt-5 border-l-[3px] border-accent/60 pl-4 text-[15px] text-muted [&_strong]:text-text">
-          {slide.footer}
-        </Markdown>
+        <div className="mt-5 border-l-[3px] border-accent/60 pl-4 text-[15px] text-muted">
+          <div className="mb-0.5 text-[11px] font-semibold tracking-[0.08em] text-accent uppercase">Дальше</div>
+          <Markdown className="[&_strong]:text-text">{slide.footer}</Markdown>
+        </div>
       )}
     </>
   );
