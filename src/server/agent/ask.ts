@@ -3,6 +3,7 @@
  * Агент получает текущий слайд целиком, оглавление шага, прошлые вопросы по шагу
  * и пути к файлу шага и источникам — чтобы отвечать в рамках урока.
  */
+import type { QuoteContext } from "../../lib/api.ts";
 import type { Course, Progress, Slide, Source, Step } from "../../schema/index.ts";
 
 export type AskContext = {
@@ -17,6 +18,7 @@ export type AskContext = {
   /** Фрагмент слайда, который ученик выделил. */
   quote?: string;
   quoteFrom?: "slide" | "answer";
+  quoteContext?: QuoteContext;
   /** Абсолютные пути к картинкам, которые приложил ученик. */
   images?: string[];
   progress: Progress;
@@ -71,18 +73,7 @@ export function buildAskPrompt(c: AskContext): string {
     out.push("", "Раньше по этому шагу ученик спрашивал (не повторяй, но можешь опираться):");
     for (const q of earlier) out.push(`- В: ${q.text}`, `  О: ${(q.answer ?? "").replace(/\s+/g, " ").slice(0, 400)}`);
   }
-  if (c.quote?.trim()) {
-    out.push(
-      "",
-      c.quoteFrom === "answer"
-        ? "Ученик процитировал фрагмент твоего прошлого ответа (см. «Раньше по этому шагу…») и спрашивает именно про него:"
-        : "Ученик выделил на слайде этот фрагмент и спрашивает именно про него:",
-      ...c.quote
-        .trim()
-        .split("\n")
-        .map((l) => `> ${l}`),
-    );
-  }
+  if (c.quote?.trim()) out.push("", ...quoteBlock(c));
   if (c.images?.length) {
     out.push(
       "",
@@ -105,4 +96,39 @@ export function buildAskPrompt(c: AskContext): string {
     "- выведи только сам ответ ученику, без вступлений о том, что ты читал или делал.",
   );
   return out.join("\n");
+}
+
+const quoted = (t: string) =>
+  t
+    .trim()
+    .split("\n")
+    .map((l) => `> ${l}`);
+
+/** Цитата ученика и где она стоит: строки кода, контекст вокруг, исходный ответ целиком. */
+function quoteBlock(c: AskContext): string[] {
+  const q = c.quote?.trim() ?? "";
+  const ctx = c.quoteContext ?? {};
+  const fromAnswer = c.quoteFrom === "answer";
+  const out = [
+    fromAnswer
+      ? "Ученик процитировал фрагмент твоего прошлого ответа и спрашивает именно про него:"
+      : "Ученик выделил на слайде этот фрагмент и спрашивает именно про него:",
+    ...quoted(q),
+  ];
+  if (ctx.lines) {
+    const [a, b] = ctx.lines;
+    const where = fromAnswer ? "в ответе" : "на слайде";
+    const block =
+      ctx.blocks && ctx.blocks > 1 ? `блока кода №${ctx.block} из ${ctx.blocks} ${where}` : `блока кода ${where}`;
+    out.push(`Где: ${a === b ? `строка ${a}` : `строки ${a}–${b}`} ${block} (нумерация строк блока с 1).`);
+  } else if (ctx.before || ctx.after) {
+    out.push(`Где (контекст, цитата в ⟦…⟧): «…${ctx.before ?? ""}⟦${q.replace(/\s+/g, " ")}⟧${ctx.after ?? ""}…»`);
+  }
+  if (fromAnswer && ctx.question !== undefined) {
+    const src = c.progress.questions[ctx.question];
+    if (src?.answer) {
+      out.push("", `Это из ответа на вопрос «${src.text}». Ответ целиком:`, ...quoted(src.answer));
+    }
+  }
+  return out;
 }

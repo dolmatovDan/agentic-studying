@@ -13,7 +13,7 @@ import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
 import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
-import { type QuoteArea, type QuoteFrom, SelectionAsk, selectedQuote } from "./SelectionAsk.tsx";
+import { type Quote, type QuoteArea, SelectionAsk, selectedQuote } from "./SelectionAsk.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { SlideQuestions } from "./SlideQuestions.tsx";
 import { Topbar } from "./Topbar.tsx";
@@ -200,10 +200,10 @@ function Player({
     requestAnimationFrame(() => askRef.current?.focus({ preventScroll: true }));
   }, []);
   // Цитата из слайда для вопроса: выделил текст → «?» (или Q / Shift+Q).
-  const [quote, setQuote] = useState<{ text: string; from: QuoteFrom }>();
+  const [quote, setQuote] = useState<Quote>();
   const askAbout = useCallback(
-    (text: string, from: QuoteFrom) => {
-      setQuote({ text, from });
+    (q: Quote) => {
+      setQuote(q);
       focusAsk();
     },
     [focusAsk],
@@ -242,7 +242,7 @@ function Player({
       else if (e.code === "KeyQ" && view === "slides") {
         const sel = selectedQuote(quoteAreas);
         if (sel) {
-          askAbout(sel.text, sel.from);
+          askAbout(sel);
           window.getSelection()?.removeAllRanges();
         } else if (e.shiftKey) focusAsk();
         else toggleSide();

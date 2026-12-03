@@ -78,6 +78,43 @@ describe("вопрос по слайду", () => {
     expect(specs[0]?.prompt).toContain("> loader хранит код");
   });
 
+  it("контекст цитаты: строки кода, текст вокруг, исходный ответ целиком", async () => {
+    const { jobs, ask, specs } = setup(async () => "Первый ответ про **loader** и ещё много текста.");
+    const first = (await (await ask({ slide: 1, text: "Что такое loader?" })).json()) as AgentJob;
+    await jobs.settled(first.id);
+    const qi = readProgress().questions.length - 1;
+
+    const code = (await (
+      await ask({
+        slide: 1,
+        text: "Что тут?",
+        quote: "let x = 1;\nlet y = 2;",
+        quoteContext: { lines: [4, 5], block: 2, blocks: 3 },
+      })
+    ).json()) as AgentJob;
+    await jobs.settled(code.id);
+    expect(specs[1]?.prompt).toContain("Где: строки 4–5 блока кода №2 из 3 на слайде");
+    expect(specs[1]?.prompt).toContain("> let x = 1;\n> let y = 2;");
+
+    const text = (await (
+      await ask({
+        slide: 1,
+        text: "Какой poll?",
+        quote: "poll",
+        quoteContext: { before: "воркер вызывает ", after: " у таски" },
+      })
+    ).json()) as AgentJob;
+    await jobs.settled(text.id);
+    expect(specs[2]?.prompt).toContain("«…воркер вызывает ⟦poll⟧ у таски…»");
+
+    const fromAnswer = (await (
+      await ask({ text: "Почему?", quote: "много текста", quoteFrom: "answer", quoteContext: { question: qi } })
+    ).json()) as AgentJob;
+    await jobs.settled(fromAnswer.id);
+    expect(specs[3]?.prompt).toContain("Это из ответа на вопрос «Что такое loader?». Ответ целиком:");
+    expect(specs[3]?.prompt).toContain("> Первый ответ про **loader** и ещё много текста.");
+  });
+
   it("картинка: загрузка, отдача, путь в промпте; чужие имена и типы отклоняются", async () => {
     const { jobs, ask, specs, app } = setup(async () => "Ответ.");
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

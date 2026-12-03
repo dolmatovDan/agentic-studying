@@ -84,6 +84,21 @@ export type SelfRubricPatch = { selfRubric: number[] };
  */
 export type LearnerQuestionInput = { step: string; slide?: number; text: string; quote?: string; images?: string[] };
 
+/** Где стоит цитата: контекст вокруг, строки блока кода, ответ, из которого она. */
+export type QuoteContext = {
+  /** Текст перед цитатой в том же абзаце (до ~160 символов). */
+  before?: string;
+  /** Текст после цитаты. */
+  after?: string;
+  /** Строки блока кода, с 1. */
+  lines?: [number, number];
+  /** Номер блока кода и сколько их (на слайде или в ответе). */
+  block?: number;
+  blocks?: number;
+  /** Индекс вопроса в progress.questions, из ответа на который цитата. */
+  question?: number;
+};
+
 /** Ответ `POST /api/courses/:id/attachments`: имя сохранённой картинки. */
 export type UploadAttachmentResponse = { name: string };
 
@@ -117,6 +132,7 @@ export type AgentJobRequest =
       quote?: string;
       /** Откуда цитата: со слайда или из прошлого ответа агента. */
       quoteFrom?: "slide" | "answer";
+      quoteContext?: QuoteContext;
       images?: string[];
     }
   /** Раздел конспекта по шагу: агент пишет текст, сервер вставляет его в `<курс>/konspekt.md`. */

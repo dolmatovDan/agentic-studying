@@ -4,6 +4,7 @@ import { type useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import type { AgentJob } from "../../../lib/api.ts";
 import type { Progress, Step } from "../../../schema/index.ts";
 import { Markdown } from "../content/Markdown.tsx";
+import type { Quote as QuoteData } from "./SelectionAsk.tsx";
 
 /**
  * Вопросы по текущему слайду: прошлые вопросы с ответами и поле «Спросить».
@@ -32,7 +33,7 @@ export function SlideQuestions({
   onClose: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   /** Выделенный на слайде фрагмент, к которому относится вопрос. */
-  quote?: { text: string; from: "slide" | "answer" };
+  quote?: QuoteData;
   onClearQuote: () => void;
   /** Список вопросов и ответов: из него тоже можно цитировать. */
   listRef: RefObject<HTMLDivElement | null>;
@@ -85,6 +86,14 @@ export function SlideQuestions({
           text: t,
           quote: quote?.text,
           quoteFrom: quote?.from,
+          quoteContext: quote && {
+            before: quote.before,
+            after: quote.after,
+            lines: quote.lines,
+            block: quote.block,
+            blocks: quote.blocks,
+            question: quote.question,
+          },
           images: imgs,
         });
         await refresh(); // вопрос уже записан сервером — показываем его сразу
@@ -130,7 +139,7 @@ export function SlideQuestions({
           </p>
         )}
         {items.map(({ q, index }) => (
-          <div key={q.at + q.text} className="min-w-0">
+          <div key={q.at + q.text} data-question={index} className="min-w-0">
             {q.quote && <Quote text={q.quote} />}
             {q.images && q.images.length > 0 && <Thumbs course={courseId} names={q.images} />}
             <div className="text-[15px] font-medium [overflow-wrap:anywhere]">
@@ -245,7 +254,7 @@ function Pending({ job, configured }: { job: AgentJob | undefined; configured: b
 function Quote({ text, onRemove }: { text: string; onRemove?: () => void }) {
   return (
     <div className="mb-2 flex items-start gap-2 rounded-r-lg border-l-[3px] border-line bg-surface-2 px-3 py-2 text-[13px] text-muted">
-      <span className="line-clamp-4 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">{text}</span>
+      <span className="line-clamp-4 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</span>
       {onRemove && (
         <button type="button" onClick={onRemove} aria-label="Убрать цитату" className="hover:text-text">
           ✕

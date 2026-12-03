@@ -608,6 +608,7 @@ export function createApp({
         text: body.text,
         quote: body.quote,
         quoteFrom: body.quoteFrom,
+        quoteContext: body.quoteContext,
         images: body.images?.map((n) => join(attachmentsDir(learningDir, body.course), n)),
         progress,
       });
