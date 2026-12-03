@@ -37,7 +37,7 @@ function useMediaQuery(query: string): boolean {
 }
 
 /** Страница шага: загрузка курса и шага, затем плеер. */
-export function StepPlayer({ courseId, subtopic, step }: { courseId: string } & StepRef) {
+export function StepPlayer({ courseId, subtopic, step, quiz }: { courseId: string; quiz?: boolean } & StepRef) {
   const [state] = useFetch(
     () => Promise.all([api.course(courseId), api.step(courseId, subtopic, step)]),
     [courseId, subtopic, step],
@@ -66,6 +66,7 @@ export function StepPlayer({ courseId, subtopic, step }: { courseId: string } & 
       step={stepData}
       initialProgress={detail.progress}
       inKonspekt={detail.konspekt.includes(`${subtopic}/${step}`)}
+      initialView={quiz ? "quiz" : "slides"}
     />
   );
 }
@@ -97,6 +98,7 @@ function Player({
   step,
   initialProgress,
   inKonspekt,
+  initialView,
 }: {
   courseId: string;
   at: StepRef;
@@ -105,6 +107,7 @@ function Player({
   step: Step;
   initialProgress: Progress;
   inKonspekt: boolean;
+  initialView: "slides" | "quiz";
 }) {
   const key = stepKey(at);
   const total = step.slides.length;
@@ -113,7 +116,13 @@ function Player({
 
   const [progress, setProgress] = useState(initialProgress);
   const [slide, setSlide] = useState(() => resumeSlide(initialProgress, key, total));
-  const [view, setView] = useState<"slides" | "quiz">("slides");
+  const [view, setView] = useState<"slides" | "quiz">(initialView);
+  // Экран — в адресе (`…/quiz`): перезагрузка возвращает туда же. replaceState не плодит историю.
+  useEffect(() => {
+    const base = stepHref(courseId, at.subtopic, at.step);
+    const want = view === "quiz" ? `${base}/quiz` : base;
+    if (window.location.hash !== want) history.replaceState(null, "", want);
+  }, [view, courseId, at.subtopic, at.step]);
   const [outlinePref, toggleOutlinePref] = useOutlinePref();
   const stageRef = useRef<HTMLElement>(null);
 

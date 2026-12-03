@@ -11,7 +11,7 @@ export function App() {
   const route = useHashRoute();
 
   if (route.name === "step") {
-    return <StepPlayer courseId={route.courseId} subtopic={route.subtopic} step={route.step} />;
+    return <StepPlayer courseId={route.courseId} subtopic={route.subtopic} step={route.step} quiz={route.quiz} />;
   }
 
   const courseId = route.name === "course" ? route.courseId : undefined;

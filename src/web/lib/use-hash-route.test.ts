@@ -25,7 +25,13 @@ describe("parseRoute", () => {
       courseId: "solana",
       subtopic: "program-types",
       step: "02",
+      quiz: false,
     });
+  });
+
+  it("шаг сразу на квизе", () => {
+    expect(parseRoute("#/courses/solana/steps/program-types/02/quiz")).toMatchObject({ name: "step", quiz: true });
+    expect(parseRoute("#/courses/solana/steps/program-types/02/other")).toEqual({ name: "course", courseId: "solana" });
   });
 
   it("неполный путь шага — план курса", () => {

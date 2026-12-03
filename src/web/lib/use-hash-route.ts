@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
  * Роутинг на hash:
  * - `#/` — список курсов;
  * - `#/courses/<id>` — план курса;
- * - `#/courses/<id>/steps/<подтема>/<шаг>` — плеер шага;
+ * - `#/courses/<id>/steps/<подтема>/<шаг>` — плеер шага (`…/quiz` — сразу квиз);
  * - `#/stats` — статистика;
  * - `#/review` — сессия повторения (курсы + лекции);
  * - `#/lectures` — конспекты лекций и вопросы к ним.
@@ -15,7 +15,7 @@ export type Route =
   | { name: "review" }
   | { name: "lectures" }
   | { name: "course"; courseId: string }
-  | { name: "step"; courseId: string; subtopic: string; step: string };
+  | { name: "step"; courseId: string; subtopic: string; step: string; quiz: boolean };
 
 function decode(part: string): string | undefined {
   try {
@@ -34,8 +34,8 @@ export function parseRoute(hash: string): Route {
   if (parts.some((p) => p === undefined) || parts[0] !== "courses" || !parts[1]) return { name: "home" };
   const courseId = parts[1] as string;
   if (parts.length === 2) return { name: "course", courseId };
-  if (parts.length === 5 && parts[2] === "steps") {
-    return { name: "step", courseId, subtopic: parts[3] as string, step: parts[4] as string };
+  if ((parts.length === 5 || (parts.length === 6 && parts[5] === "quiz")) && parts[2] === "steps") {
+    return { name: "step", courseId, subtopic: parts[3] as string, step: parts[4] as string, quiz: parts.length === 6 };
   }
   return { name: "course", courseId };
 }
