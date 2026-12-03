@@ -124,8 +124,9 @@ function Activity({ days }: { days: ActivityDay[] }) {
             // Подпись месяца — над неделей, где он начинается (и над первой, если рядом нет начала месяца).
             const label = monthStart(week) ?? (wi === 0 && !monthStart(weeks[1] ?? []) ? first : undefined);
             return (
-              <div key={first} className="grid gap-1">
-                <span className="h-4 text-[11px] leading-4 whitespace-nowrap text-muted">
+              // content-start: неполная неделя не растягивается по высоте; подпись месяца не расширяет столбец.
+              <div key={first} className="grid w-[14px] content-start gap-1">
+                <span className="h-4 w-[14px] overflow-visible text-[11px] leading-4 whitespace-nowrap text-muted">
                   {label ? MONTHS[Number(label.slice(5, 7)) - 1] : ""}
                 </span>
                 {week.map((d) => (
