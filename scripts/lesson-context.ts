@@ -140,7 +140,7 @@ export function lessonContext(dir: string, target?: string, today = new Date()):
   };
   const lastAttempt = (qk: string) => [...progress.attempts].reverse().find((a) => a.question === qk);
   const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  const order = { sure_wrong: 0, wrong: 1, partial: 2, scheduled: 3 } as const;
+  const order = { sure_wrong: 0, wrong: 1, partial: 2, question: 3, explanation: 3, scheduled: 4 } as const;
   const queue = [...progress.reviewQueue].sort(
     (a, b) => order[a.reason] - order[b.reason] || a.due.localeCompare(b.due),
   );

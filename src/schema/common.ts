@@ -18,6 +18,9 @@ export const StepId = z.string().regex(/^\d{2}$/, "id шага: две цифр�
  */
 export const Markdown = z.string().min(1);
 
+/** id своей карточки повторения курса (cards.json): `x-<8 hex>` — не пересекается с id вопросов квиза. */
+export const CardId = z.string().regex(/^x-[0-9a-f]{8}$/, "id карточки: x-<8 hex>");
+
 export const IsoDateTime = z.iso.datetime({ offset: true });
 
 /** Диапазон строк [с, по], нумерация с 1, обе границы включительно. */

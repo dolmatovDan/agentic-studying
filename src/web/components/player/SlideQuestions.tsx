@@ -3,6 +3,7 @@ import { api } from "@/lib/api.ts";
 import { type useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import type { AgentJob } from "../../../lib/api.ts";
 import type { Progress, Step } from "../../../schema/index.ts";
+import { CardMark } from "../CardMark.tsx";
 import { Markdown } from "../content/Markdown.tsx";
 import type { Quote as QuoteData } from "./SelectionAsk.tsx";
 
@@ -147,9 +148,12 @@ export function SlideQuestions({
               {q.text}
             </div>
             {q.answer ? (
-              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft min-w-0 px-3.5 py-2.5 text-[14.5px] leading-relaxed [overflow-wrap:anywhere]">
-                <Markdown>{q.answer}</Markdown>
-              </div>
+              <>
+                <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft min-w-0 px-3.5 py-2.5 text-[14.5px] leading-relaxed [overflow-wrap:anywhere]">
+                  <Markdown>{q.answer}</Markdown>
+                </div>
+                {q.card && <CardMark courseId={courseId} card={q.card} onProgress={onProgress} />}
+              </>
             ) : (
               <Pending job={agent.job?.question === index ? agent.job : undefined} configured={!!status?.configured} />
             )}

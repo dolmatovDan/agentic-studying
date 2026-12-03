@@ -138,6 +138,7 @@ describe("файлы, не прошедшие схему", () => {
       attempts: [],
       questions: [],
       reviewQueue: [],
+      explanations: {},
     });
   });
 });

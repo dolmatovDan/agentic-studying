@@ -25,15 +25,28 @@ import type {
   UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../lib/api.ts";
-import { Confidence, Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import {
+  CardId,
+  Confidence,
+  Course,
+  type CourseCards,
+  Grade,
+  LectureDeck,
+  Progress,
+  Slug,
+  Step,
+  StepId,
+} from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { buildAskCardPrompt, type CardSource } from "./agent/ask-card.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
+import { buildExplainPrompt, parseExplain } from "./agent/explain.ts";
 import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
 import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { buildMistakePrompt, mistakeItems, parseMistake } from "./agent/mistake.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { AttachmentError, AttachmentName, attachmentsDir, CONTENT_TYPE, saveAttachment } from "./attachments.ts";
+import { addCards, extractCards, removeCard } from "./cards.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
   buildLectureCardsPrompt,
@@ -59,9 +72,11 @@ import {
 } from "./progress.ts";
 import {
   InvalidProgressError,
+  readCards,
   readLectureProgress,
   updateLectureProgress,
   updateProgress,
+  updateProgressAndCards,
   writeAtomic,
 } from "./progress-store.ts";
 import {
@@ -279,6 +294,20 @@ export function createApp({
     if (m) {
       const [, courseId = "", sub = "", stepId = "", qid = ""] = m;
       const course = await once(`course:${courseId}`, () => loadCourse(courseId));
+      const href = `#/courses/${courseId}/steps/${sub}/${stepId}`;
+      if (CardId.safeParse(qid).success) {
+        // Своя карточка курса (cards.json): шаг мог быть перегенерирован — название берём из плана.
+        const store = await once(`cards:${courseId}`, () => readCards(courseDir(courseId), courseId));
+        const card = store.cards.find((x) => x.id === qid && x.step === `${sub}/${stepId}`);
+        if (!card) throw new HttpFail(404, { error: `карточки ${id} нет` });
+        const stepTitle =
+          course.subtopics.find((x) => x.id === sub)?.steps.find((x) => x.id === stepId)?.title ?? `${sub}/${stepId}`;
+        return {
+          id,
+          question: card.question,
+          source: { kind: "course", course: courseId, courseTitle: course.title, stepTitle, href },
+        };
+      }
       const step = await once(`step:${courseId}/${sub}/${stepId}`, () => loadStep(courseId, sub, stepId));
       const question = step.quiz.find((q) => q.id === qid);
       if (!question) throw new HttpFail(404, { error: `вопроса ${id} нет в шаге` });
@@ -290,7 +319,7 @@ export function createApp({
           course: courseId,
           courseTitle: course.title,
           stepTitle: step.title,
-          href: `#/courses/${courseId}/steps/${sub}/${stepId}`,
+          href,
         },
       };
     }
@@ -520,6 +549,37 @@ export function createApp({
     });
   });
 
+  /* ---------------- Свои карточки повторения (cards.json) ---------------- */
+
+  api.get("/courses/:id/cards", async (c) => {
+    const p = parseParams(c, CourseParams);
+    if (p instanceof Response) return p;
+    try {
+      await loadCourse(p.id);
+      return c.json<CourseCards>(await readCards(courseDir(p.id), p.id));
+    } catch (e) {
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
+      if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
+      throw e;
+    }
+  });
+
+  // Убрать карточку: из cards.json, из очереди повторения и ссылки из вопросов и объяснений.
+  api.delete("/courses/:id/cards/:card", async (c) => {
+    const p = parseParams(c, z.object({ id: Slug, card: CardId }));
+    if (p instanceof Response) return p;
+    try {
+      await loadCourse(p.id);
+      const res = await updateProgressAndCards(courseDir(p.id), p.id, (pr, cards) => removeCard(pr, cards, p.card));
+      return c.json<Progress>(res.progress);
+    } catch (e) {
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
+      if (e instanceof ProgressError) return fail(c, e.status, { error: e.message });
+      if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
+      throw e;
+    }
+  });
+
   /* ---------------- Агент ---------------- */
 
   const agentStatus: AgentStatusResponse = agent?.status ?? {
@@ -674,6 +734,45 @@ export function createApp({
         });
         return c.json<AgentJob>(jobs.start(body, { prompt }), 202);
       }
+      if (body.kind === "explain") {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const [subtopic = "", stepId = ""] = body.step.split("/");
+        const course = await loadCourse(body.course);
+        const step = await loadStep(body.course, subtopic, stepId);
+        const dir = courseDir(body.course);
+        // Объяснение сохраняем сразу (без отзыва): если агент не ответит, текст не пропадёт.
+        const at = new Date().toISOString();
+        await updateProgress(dir, body.course, (p) => ({
+          ...p,
+          explanations: { ...p.explanations, [body.step]: { text: body.text, at, cards: [] } },
+        }));
+        const prompt = buildExplainPrompt({
+          course,
+          step,
+          stepFile: join(dir, subtopic, `${stepId}.json`),
+          text: body.text,
+        });
+        const after = async ({ result }: { result: string }) => {
+          const fb = parseExplain(result);
+          await updateProgressAndCards(dir, body.course, (p, cards) => {
+            const e = p.explanations[body.step];
+            if (!e || e.at !== at) return { progress: p, cards }; // уже объяснил заново
+            const now = new Date();
+            const added = addCards(p, cards, fb.cards, { step: body.step, from: { kind: "explanation", at } }, now);
+            const feedback = { correct: fb.correct, gaps: fb.gaps, at: now.toISOString() };
+            return {
+              progress: {
+                ...added.progress,
+                explanations: { ...added.progress.explanations, [body.step]: { ...e, feedback, cards: added.ids } },
+              },
+              cards: added.cards,
+            };
+          });
+          return `## Верно\n${fb.correct}\n\n## Пробелы\n${fb.gaps}`;
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt, after }), 202);
+      }
       if (body.kind === "notes") {
         const busy = jobs.busy(body);
         if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
@@ -736,16 +835,25 @@ export function createApp({
         progress,
       });
       const after = async ({ result }: { result: string }) => {
-        const answer = result.trim();
+        // Блок карточки повторения в конце ответа: вырезаем, карточку сохраняем отдельно.
+        const { text: answer, cards: drafts } = extractCards(result, 1);
         if (!answer) throw new Error("агент вернул пустой ответ");
-        await updateProgress(dir, body.course, (p) => {
+        await updateProgressAndCards(dir, body.course, (p, cards) => {
           const q = p.questions[index];
           // Вопрос мог уже получить ответ через /review — тогда не трогаем.
-          if (!q || q.at !== asked?.at || q.text !== asked.text || q.answer) return p;
-          const questions = [...p.questions];
-          questions[index] = { ...q, answer, answeredAt: new Date().toISOString() };
-          return { ...p, questions };
+          if (!q || q.at !== asked?.at || q.text !== asked.text || q.answer) return { progress: p, cards };
+          const now = new Date();
+          const added = addCards(p, cards, drafts, { step: body.step, from: { kind: "question", at: q.at } }, now);
+          const questions = [...added.progress.questions];
+          questions[index] = {
+            ...q,
+            answer,
+            answeredAt: now.toISOString(),
+            ...(added.ids[0] ? { card: added.ids[0] } : {}),
+          };
+          return { progress: { ...added.progress, questions }, cards: added.cards };
         });
+        return answer;
       };
       return c.json<AgentJob>(jobs.start(body, { prompt, question: index, after }), 202);
     } catch (e) {

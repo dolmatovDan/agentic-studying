@@ -20,7 +20,7 @@ import type {
   UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../../lib/api.ts";
-import type { Progress } from "../../schema/index.ts";
+import type { CourseCards, Progress } from "../../schema/index.ts";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -94,6 +94,11 @@ export const api = {
     request<Progress>(`${c(id)}/progress/attempts/${attemptIndex}`, { method: "PATCH", body }),
   askQuestion: (id: string, body: LearnerQuestionInput) =>
     request<Progress>(`${c(id)}/progress/questions`, { method: "POST", body }),
+  /** Свои карточки повторения курса (из вопросов и объяснений). */
+  cards: (id: string) => get<CourseCards>(`${c(id)}/cards`),
+  /** Убрать карточку из cards.json и очереди повторения. */
+  deleteCard: (id: string, card: string) =>
+    request<Progress>(`${c(id)}/cards/${encodeURIComponent(card)}`, { method: "DELETE" }),
 
   // Агент — контракт в src/lib/api.ts.
   agentStatus: () => get<AgentStatusResponse>("/agent/status"),

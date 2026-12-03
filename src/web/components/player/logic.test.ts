@@ -33,6 +33,7 @@ const progress = (p: Partial<Progress> = {}): Progress => ({
   attempts: [],
   questions: [],
   reviewQueue: [],
+  explanations: {},
   ...p,
 });
 

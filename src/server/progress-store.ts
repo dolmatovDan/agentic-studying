@@ -8,7 +8,8 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ApiIssue } from "../lib/api.ts";
-import { LECTURES_DIR, LectureProgress, Progress } from "../schema/index.ts";
+import { CourseCards, LECTURES_DIR, LectureProgress, Progress } from "../schema/index.ts";
+import { CARDS_FILE, emptyCards } from "./cards.ts";
 import { emptyProgress, readJson } from "./courses.ts";
 
 /** Файл прогресса не прошёл схему (до или после изменения). */
@@ -71,6 +72,45 @@ export function updateProgress(
     }
     await writeAtomic(join(courseDir, "progress.json"), `${JSON.stringify(checked.data, null, 2)}\n`);
     return checked.data;
+  });
+}
+
+export async function readCards(courseDir: string, courseId: string): Promise<CourseCards> {
+  const res = await readJson(join(courseDir, CARDS_FILE), CourseCards, CARDS_FILE);
+  if (res.ok) return res.data;
+  if (res.reason === "missing") return emptyCards(courseId);
+  throw new InvalidProgressError(`${CARDS_FILE} не прошёл схему`, res.issues);
+}
+
+/**
+ * Как updateProgress, но вместе с `cards.json` — в той же очереди записи курса.
+ * cards.json пишется, только если `change` вернул другой объект карточек.
+ */
+export function updateProgressAndCards(
+  courseDir: string,
+  courseId: string,
+  change: (
+    progress: Progress,
+    cards: CourseCards,
+  ) => { progress: Progress; cards: CourseCards } | Promise<{ progress: Progress; cards: CourseCards }>,
+): Promise<{ progress: Progress; cards: CourseCards }> {
+  return enqueue(courseDir, async () => {
+    const cards = await readCards(courseDir, courseId);
+    const next = await change(await readProgress(courseDir, courseId), cards);
+    const p = Progress.safeParse(next.progress);
+    const c = CourseCards.safeParse(next.cards);
+    if (!p.success || !c.success) {
+      const issues = [
+        ...(p.error?.issues ?? []).map((i) => ({ file: "progress.json", path: i.path, message: i.message })),
+        ...(c.error?.issues ?? []).map((i) => ({ file: CARDS_FILE, path: i.path, message: i.message })),
+      ];
+      throw new InvalidProgressError("новый прогресс или карточки не прошли схему", issues);
+    }
+    if (next.cards !== cards) {
+      await writeAtomic(join(courseDir, CARDS_FILE), `${JSON.stringify(c.data, null, 2)}\n`);
+    }
+    await writeAtomic(join(courseDir, "progress.json"), `${JSON.stringify(p.data, null, 2)}\n`);
+    return { progress: p.data, cards: c.data };
   });
 }
 
