@@ -27,6 +27,7 @@ import type {
 import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
+import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
 import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { AttachmentError, AttachmentName, attachmentsDir, CONTENT_TYPE, saveAttachment } from "./attachments.ts";
@@ -71,6 +72,7 @@ import {
   lectureDue,
   SESSION_LIMIT,
 } from "./repetition.ts";
+import { applyReview } from "./review.ts";
 import { loadStats } from "./stats.ts";
 
 export type AppOptions = {
@@ -538,6 +540,38 @@ export function createApp({
           await writeAtomic(file, `${JSON.stringify(deck, null, 2)}\n`);
         };
         return c.json<AgentJob>(jobs.start(body, { prompt, after }), 202);
+      }
+      if (body.kind === "grade") {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const [subtopic = "", stepId = ""] = body.step.split("/");
+        const step = await loadStep(body.course, subtopic, stepId);
+        const dir = courseDir(body.course);
+        const read = await readJson(join(dir, "progress.json"), Progress, "progress.json");
+        if (!read.ok) return fail(c, 422, { error: "нет прогресса по курсу" });
+        const progress = read.data;
+        const items: GradeItem[] = [];
+        progress.attempts.forEach((a, i) => {
+          const [sub, st, qid] = a.question.split("/");
+          if (a.result !== "pending" || `${sub}/${st}` !== body.step || typeof a.answer !== "string") return;
+          const q = step.quiz.find((x) => x.id === qid);
+          if (q?.type === "open") items.push({ attempt: i, question: q, answer: a.answer });
+        });
+        if (!items.length) return fail(c, 422, { error: "нет непроверенных открытых ответов" });
+        const after = async ({ result }: { result: string }) => {
+          const grades = parseGrade(result, items);
+          await updateProgress(dir, body.course, (p) => {
+            // Ответы могли проверить параллельно через /review — берём только ещё ожидающие.
+            const still = grades.filter((g) => p.attempts[g.attempt]?.result === "pending");
+            return applyReview(
+              p,
+              (k) => (k === body.step ? step : undefined),
+              { grades: still, answers: [] },
+              new Date(),
+            );
+          });
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt: buildGradePrompt(step, items), after }), 202);
       }
       if (body.kind === "check") {
         const card = await loadCard(body.card);

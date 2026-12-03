@@ -204,3 +204,56 @@ describe("buildAskPrompt", () => {
     expect(p).not.toContain("Чужой шаг");
   });
 });
+
+describe("автопроверка квиза (grade)", () => {
+  it("проверяет ожидающие открытые ответы шага и обновляет очередь повторения", async () => {
+    const { jobs, app, specs } = setup(async () =>
+      [
+        "## Ответ 1",
+        "ВЕРДИКТ: partial",
+        "КРИТЕРИИ: 1, 3, 9",
+        "Не хватило про loader.",
+        "## Ответ 2",
+        "ВЕРДИКТ: wrong",
+        "КРИТЕРИИ: нет",
+        "Главной мысли нет.",
+      ].join("\n"),
+    );
+    const post = (path: string, body: object) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const sub = await post("/api/courses/solana/progress/steps/program-types/02/quiz", {
+      answers: [
+        { question: "q1", answer: 0, confidence: "sure" },
+        { question: "q2", answer: "программа и данные раздельно", confidence: "unsure" },
+        { question: "q3", answer: "не знаю", confidence: "guess" },
+      ],
+    });
+    expect(sub.status).toBe(200);
+    const before = readProgress();
+    const pending = before.attempts.flatMap((a, i) => (a.result === "pending" ? [i] : []));
+    expect(pending.length).toBeGreaterThan(0);
+
+    const res = await post("/api/agent/jobs", { kind: "grade", course: "solana", step: "program-types/02" });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(jobs.get(job.id)?.status).toBe("done");
+    expect(specs[0]).toMatchObject({ mode: "answer" });
+    expect(specs[0]?.prompt).toContain("программа и данные раздельно");
+
+    const after = readProgress();
+    const graded = after.attempts[pending[0] as number];
+    expect(graded).toMatchObject({ result: "partial", review: { verdict: "partial", rubricMet: [0, 2] } });
+    expect(graded?.review?.feedback).toBe("Не хватило про loader.");
+    expect(after.reviewQueue.some((r) => r.question === graded?.question && r.reason === "partial")).toBe(true);
+
+    // повторно — нечего проверять
+    expect((await post("/api/agent/jobs", { kind: "grade", course: "solana", step: "program-types/02" })).status).toBe(
+      422,
+    );
+  });
+});

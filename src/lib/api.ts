@@ -114,7 +114,8 @@ export type AgentJobKind =
   | "ask"
   | "notes"
   | "lecture-cards"
-  | "check";
+  | "check"
+  | "grade";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -140,7 +141,9 @@ export type AgentJobRequest =
   /** Вопросы по конспекту лекции `<курс-лекций>/<NN-slug>` → `_lectures/…json`. */
   | { kind: "lecture-cards"; lecture: string }
   /** Проверка открытого ответа в сессии повторения; результат — `ВЕРДИКТ: …` + разбор. */
-  | { kind: "check"; card: string; answer: string };
+  | { kind: "check"; card: string; answer: string }
+  /** Автопроверка открытых ответов квиза шага сразу после отправки. */
+  | { kind: "grade"; course: string; step: string };
 
 /** Материалы к теме: ссылки и загруженные файлы (`ref` из `POST /api/materials`). */
 export type Materials = { urls?: string[]; files?: string[] };

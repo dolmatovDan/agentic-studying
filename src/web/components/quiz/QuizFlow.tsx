@@ -246,6 +246,22 @@ function ReviewScreen({
 }) {
   const items = lastAttempts(progress, step);
   const s = summarize(items);
+  const status = useAgentStatus();
+  const grade = useAgentJob({
+    course: courseId,
+    kinds: ["grade"],
+    onDone: async () => onProgress((await api.course(courseId)).progress),
+  });
+  const started = useRef(false);
+  // Непроверенные открытые ответы (сразу после отправки или оставшиеся с прошлого раза)
+  // проверяются автоматически — один раз за открытие разбора.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: один запуск на открытие разбора
+  useEffect(() => {
+    if (started.current || !status?.configured || s.pending === 0 || grade.job) return;
+    started.current = true;
+    grade.start({ kind: "grade", course: courseId, step: `${step.subtopic}/${step.id}` });
+  }, [status?.configured, s.pending]);
+  const grading = grade.running;
 
   return (
     <>
@@ -253,11 +269,19 @@ function ReviewScreen({
       <Title>Как прошло</Title>
       <div className="mt-1.5 mb-5 grid grid-cols-3 gap-3">
         <Stat value={`${s.mcqOk} / ${s.mcqTotal}`} label="тестовых вопросов верно" />
-        <Stat value={String(s.pending)} label="открытых ждут сверки — сверь с эталоном" />
+        <Stat
+          value={String(s.pending)}
+          label={grading ? "открытых — агент проверяет…" : "открытых ждут проверки — сверь с эталоном"}
+        />
         <Stat value={String(s.sureWrong)} label="«уверен, но ошибся» → в повторение первым делом" />
       </div>
 
-      <ReviewAgent courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
+      {grade.job && grade.job.status !== "done" && (
+        <div className="mb-5">
+          <AgentJobPanel job={grade.job} onCancel={grade.cancel} onDismiss={grade.dismiss} />
+        </div>
+      )}
+      {!grading && <ReviewAgent courseId={courseId} step={step} progress={progress} onProgress={onProgress} />}
       <KonspektAgent courseId={courseId} step={step} initial={inKonspekt} />
 
       {items.map((item, qi) => (
@@ -271,7 +295,13 @@ function ReviewScreen({
           {item.question.type === "mcq" ? (
             <McqReview item={item} question={item.question} />
           ) : (
-            <OpenReview courseId={courseId} item={item} question={item.question} onProgress={onProgress} />
+            <OpenReview
+              courseId={courseId}
+              item={item}
+              question={item.question}
+              onProgress={onProgress}
+              grading={grading}
+            />
           )}
         </QuestionBlock>
       ))}
@@ -327,11 +357,13 @@ function OpenReview({
   item,
   question,
   onProgress,
+  grading,
 }: {
   courseId: string;
   item: ReviewedQuestion;
   question: Extract<Question, { type: "open" }>;
   onProgress: (p: Progress) => void;
+  grading: boolean;
 }) {
   const a = item.attempt;
   const saved = a?.selfRubric ?? [];
@@ -362,7 +394,7 @@ function OpenReview({
       {review ? (
         <Verdict kind={VERDICT[review.verdict][0]}>{VERDICT[review.verdict][1]}</Verdict>
       ) : (
-        <Verdict kind="pend">● Ждёт проверки в /review — пока сверь сам</Verdict>
+        <Verdict kind="pend">{grading ? "● Агент проверяет ответ…" : "● Ждёт проверки — пока сверь сам"}</Verdict>
       )}
       <div className="py-2 text-[15px] text-muted">
         <b className="text-text">Твой ответ:</b>{" "}
@@ -501,9 +533,15 @@ function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }
               {q.text}
             </div>
             {q.answer ? (
-              <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
-                <Markdown>{q.answer}</Markdown>
-              </div>
+              <details className="group mt-1.5">
+                <summary className="cursor-pointer list-none text-sm text-accent select-none hover:underline [&::-webkit-details-marker]:hidden">
+                  <span className="group-open:hidden">▸ Показать ответ</span>
+                  <span className="hidden group-open:inline">▾ Скрыть ответ</span>
+                </summary>
+                <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
+                  <Markdown>{q.answer}</Markdown>
+                </div>
+              </details>
             ) : (
               <div className="mt-1 text-sm text-warn">● Ответ появится после /review</div>
             )}
