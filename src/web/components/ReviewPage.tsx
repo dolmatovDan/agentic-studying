@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils.ts";
 import type { ReviewCard } from "../../lib/api.ts";
 import type { Confidence, Grade } from "../../schema/index.ts";
 import { useTitle } from "../lib/use-title.ts";
+import { CardChat } from "./CardChat.tsx";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 
@@ -355,6 +356,7 @@ function McqCard({
           >
             Дальше
           </button>
+          {chosen !== undefined && <CardChat card={card} answer={chosen} result={res.result} />}
         </>
       )}
     </>
@@ -489,6 +491,8 @@ function OpenCard({
               </button>
             ))}
           </div>
+
+          <CardChat card={card} answer={answer} result={verdict?.grade} />
         </>
       )}
     </>

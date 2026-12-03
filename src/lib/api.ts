@@ -118,7 +118,8 @@ export type AgentJobKind =
   | "notes"
   | "lecture-cards"
   | "check"
-  | "grade";
+  | "grade"
+  | "ask-card";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -146,7 +147,20 @@ export type AgentJobRequest =
   /** Проверка открытого ответа в сессии повторения; результат — `ВЕРДИКТ: …` + разбор. */
   | { kind: "check"; card: string; answer: string }
   /** Автопроверка открытых ответов квиза шага сразу после отправки. */
-  | { kind: "grade"; course: string; step: string };
+  | { kind: "grade"; course: string; step: string }
+  /**
+   * Вопрос по карточке повторения после ответа; ответ агента — в `result`, нигде не сохраняется.
+   * `answer` — индекс варианта (mcq) или текст (open), `result` — оценка open, если уже есть,
+   * `history` — прошлые вопросы и ответы по этой карточке.
+   */
+  | {
+      kind: "ask-card";
+      card: string;
+      text: string;
+      answer: number | string;
+      result?: Grade;
+      history?: { q: string; a: string }[];
+    };
 
 /** Материалы к теме: ссылки и загруженные файлы (`ref` из `POST /api/materials`). */
 export type Materials = { urls?: string[]; files?: string[] };
