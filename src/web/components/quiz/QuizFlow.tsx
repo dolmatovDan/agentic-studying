@@ -262,6 +262,9 @@ function ReviewScreen({
     grade.start({ kind: "grade", course: courseId, step: `${step.subtopic}/${step.id}` });
   }, [status?.configured, s.pending]);
   const grading = grade.running;
+  // Вопрос, заданный здесь: его ответ показываем раскрытым, остальные свёрнуты.
+  const [justAsked, setJustAsked] = useState<string>();
+  const [asking, setAsking] = useState(false);
 
   return (
     <>
@@ -306,8 +309,14 @@ function ReviewScreen({
         </QuestionBlock>
       ))}
 
-      <LearnerQuestions progress={progress} step={step} />
-      <AskQuestion courseId={courseId} step={step} onProgress={onProgress} />
+      <LearnerQuestions progress={progress} step={step} asking={asking} justAsked={justAsked} />
+      <AskQuestion
+        courseId={courseId}
+        step={step}
+        onProgress={onProgress}
+        onAsked={setJustAsked}
+        onRunning={setAsking}
+      />
 
       <Actions>
         <SecondaryButton onClick={onRetake}>Пройти квиз заново</SecondaryButton>
@@ -514,7 +523,17 @@ function KonspektAgent({ courseId, step, initial }: { courseId: string; step: St
   );
 }
 
-function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }) {
+function LearnerQuestions({
+  progress,
+  step,
+  asking,
+  justAsked,
+}: {
+  progress: Progress;
+  step: Step;
+  asking: boolean;
+  justAsked?: string;
+}) {
   const key = `${step.subtopic}/${step.id}`;
   const qs = progress.questions.filter((q) => q.step === key);
   if (qs.length === 0) return null;
@@ -533,7 +552,7 @@ function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }
               {q.text}
             </div>
             {q.answer ? (
-              <details className="group mt-1.5">
+              <details className="group mt-1.5" open={q.text === justAsked || undefined}>
                 <summary className="cursor-pointer list-none text-sm text-accent select-none hover:underline [&::-webkit-details-marker]:hidden">
                   <span className="group-open:hidden">▸ Показать ответ</span>
                   <span className="hidden group-open:inline">▾ Скрыть ответ</span>
@@ -543,7 +562,9 @@ function LearnerQuestions({ progress, step }: { progress: Progress; step: Step }
                 </div>
               </details>
             ) : (
-              <div className="mt-1 text-sm text-warn">● Ответ появится после /review</div>
+              <div className="mt-1 text-sm text-warn">
+                {asking ? "● Агент отвечает…" : "● Ответа пока нет — его даст /review"}
+              </div>
             )}
           </div>
         ))}
@@ -556,20 +577,40 @@ function AskQuestion({
   courseId,
   step,
   onProgress,
+  onAsked,
+  onRunning,
 }: {
   courseId: string;
   step: Step;
   onProgress: (p: Progress) => void;
+  onAsked: (text: string) => void;
+  onRunning: (running: boolean) => void;
 }) {
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "saved">("idle");
   const [error, setError] = useState<string>();
+  const status = useAgentStatus();
+  const refresh = async () => onProgress((await api.course(courseId)).progress);
+  const agent = useAgentJob({ course: courseId, kinds: ["ask"], onDone: refresh });
+  const live = !!status?.configured;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: сообщаем родителю только смену состояния
+  useEffect(() => onRunning(agent.running), [agent.running]);
+  useEffect(() => setError(agent.error), [agent.error]);
 
   const send = async () => {
+    const t = text.trim();
+    const key = `${step.subtopic}/${step.id}`;
     setState("sending");
     setError(undefined);
     try {
-      onProgress(await api.askQuestion(courseId, { step: `${step.subtopic}/${step.id}`, text: text.trim() }));
+      if (live) {
+        // Агент отвечает сразу; вопрос сервер записывает в урок до ответа.
+        await agent.start({ kind: "ask", course: courseId, step: key, text: t });
+        await refresh();
+      } else {
+        onProgress(await api.askQuestion(courseId, { step: key, text: t }));
+      }
+      onAsked(t);
       setText("");
       setState("saved");
     } catch (e) {
@@ -582,7 +623,9 @@ function AskQuestion({
     <div className="mt-[26px] border-t border-line pt-5">
       <h3 className="mb-1 text-[1.05em] font-semibold">Остались вопросы по шагу?</h3>
       <p className="mb-2.5 text-[15px] text-muted">
-        Вопрос сохранится в урок, Claude ответит на него при следующем запуске /review.
+        {live
+          ? "Агент ответит сразу, вопрос и ответ сохранятся в урок."
+          : "Вопрос сохранится в урок, ответ появится после /review."}
       </p>
       <textarea
         className={cn(textareaClass, "min-h-[70px]")}
@@ -595,9 +638,9 @@ function AskQuestion({
         }}
       />
       <div className="mt-2 flex items-center justify-end gap-3">
-        {state === "saved" && <span className="text-sm text-ok">✓ Сохранено</span>}
-        <SecondaryButton onClick={send} disabled={!text.trim() || state === "sending"}>
-          {state === "sending" ? "Сохраняем…" : "Сохранить вопрос"}
+        {state === "saved" && !live && <span className="text-sm text-ok">✓ Сохранено</span>}
+        <SecondaryButton onClick={send} disabled={!text.trim() || state === "sending" || agent.running}>
+          {state === "sending" || agent.running ? "Отвечаю…" : live ? "Спросить" : "Сохранить вопрос"}
         </SecondaryButton>
       </div>
       {error && <ErrorNote>{error}</ErrorNote>}
