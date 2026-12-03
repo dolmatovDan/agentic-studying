@@ -182,6 +182,12 @@
           "quote": {
             "type": "string"
           },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "at": {
             "type": "string",
             "format": "date-time",

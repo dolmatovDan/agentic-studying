@@ -16,6 +16,8 @@ export type AskContext = {
   text: string;
   /** Фрагмент слайда, который ученик выделил. */
   quote?: string;
+  /** Абсолютные пути к картинкам, которые приложил ученик. */
+  images?: string[];
   progress: Progress;
 };
 
@@ -76,6 +78,13 @@ export function buildAskPrompt(c: AskContext): string {
         .trim()
         .split("\n")
         .map((l) => `> ${l}`),
+    );
+  }
+  if (c.images?.length) {
+    out.push(
+      "",
+      "Ученик приложил картинки (скриншоты) — открой каждую инструментом Read и учти в ответе:",
+      ...c.images.map((p) => `- ${p}`),
     );
   }
   out.push(

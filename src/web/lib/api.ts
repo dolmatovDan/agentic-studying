@@ -16,6 +16,7 @@ import type {
   StatsResponse,
   StepProgressPatch,
   StepResponse,
+  UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../../lib/api.ts";
 import type { Progress } from "../../schema/index.ts";
@@ -68,6 +69,15 @@ export const api = {
     request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }),
   lectures: () => get<LecturesResponse>("/lectures"),
   uploadMaterials,
+  uploadImage: async (course: string, file: File): Promise<UploadAttachmentResponse> => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`/api${c(course)}/attachments`, { method: "POST", body: form });
+    if (!res.ok)
+      throw new ApiRequestError(res.status, (await res.json().catch(() => undefined)) as ApiError | undefined);
+    return (await res.json()) as UploadAttachmentResponse;
+  },
+  imageUrl: (course: string, name: string) => `/api${c(course)}/attachments/${encodeURIComponent(name)}`,
   deleteCourse: (id: string) => request<DeleteCourseResponse>(c(id), { method: "DELETE" }),
   stats: () => get<StatsResponse>("/stats"),
   step: (id: string, subtopic: string, step: string) => get<StepResponse>(`${c(id)}/steps/${subtopic}/${step}`),

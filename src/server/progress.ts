@@ -2,9 +2,11 @@
  * Чистые функции изменения прогресса. Без ввода-вывода: на вход — текущий Progress,
  * шаг и момент времени, на выход — новый Progress или ошибка. Запись на диск — в progress-store.ts.
  */
+
 import { z } from "zod";
 import type { LearnerQuestionInput, QuizSubmission, SelfRubricPatch, StepProgressPatch } from "../lib/api.ts";
 import { Confidence, type Progress, type Question, type Step, StepKey } from "../schema/index.ts";
+import { AttachmentName, MAX_IMAGES } from "./attachments.ts";
 
 /* ================================================================
    Тела запросов. Формы — из src/lib/api.ts, здесь только проверка.
@@ -38,6 +40,7 @@ export const LearnerQuestionBody = z.strictObject({
   slide: z.number().int().min(0).optional(),
   text: z.string().trim().min(1, "пустой вопрос"),
   quote: z.string().trim().min(1).max(2000).optional(),
+  images: z.array(AttachmentName).max(MAX_IMAGES).optional(),
 }) satisfies z.ZodType<LearnerQuestionInput>;
 
 /* ================================================================
@@ -202,6 +205,7 @@ export function applyLearnerQuestion(progress: Progress, body: LearnerQuestionIn
         ...(body.slide === undefined ? {} : { slide: body.slide }),
         text: body.text.trim(),
         ...(body.quote?.trim() ? { quote: body.quote.trim() } : {}),
+        ...(body.images?.length ? { images: body.images } : {}),
         at: now.toISOString(),
       },
     ],

@@ -32,7 +32,7 @@ function setup(answer: (spec: RunSpec) => Promise<string>) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ kind: "ask", course: "solana", step: "program-types/02", ...body }),
     });
-  return { jobs, ask, specs };
+  return { jobs, ask, specs, app };
 }
 
 describe("вопрос по слайду", () => {
@@ -66,6 +66,35 @@ describe("вопрос по слайду", () => {
       text: "Почему так?",
       quote: "Программа не хранит\nсостояние",
     });
+  });
+
+  it("картинка: загрузка, отдача, путь в промпте; чужие имена и типы отклоняются", async () => {
+    const { jobs, ask, specs, app } = setup(async () => "Ответ.");
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const upload = (f: File) => {
+      const form = new FormData();
+      form.append("file", f);
+      return app.request("/api/courses/solana/attachments", { method: "POST", body: form });
+    };
+    const res = await upload(new File([png], "shot.png", { type: "image/png" }));
+    expect(res.status).toBe(200);
+    const { name } = (await res.json()) as { name: string };
+    expect(name).toMatch(/^\d{4}-\d{2}-\d{2}-[0-9a-f]{8}\.png$/);
+
+    const got = await app.request(`/api/courses/solana/attachments/${name}`);
+    expect(got.headers.get("content-type")).toBe("image/png");
+    expect(new Uint8Array(await got.arrayBuffer())).toEqual(png);
+
+    const before = readProgress().questions.length;
+    const job = (await (await ask({ slide: 1, text: "Что на скрине?", images: [name] })).json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(specs[0]?.prompt).toContain(join(tmp, "_attachments", "solana", name));
+    expect(readProgress().questions[before]).toMatchObject({ images: [name] });
+
+    expect((await upload(new File(["x"], "a.txt", { type: "text/plain" }))).status).toBe(422);
+    expect((await ask({ text: "?!", images: ["../../etc/passwd"] })).status).toBe(400);
+    expect((await ask({ text: "где?", images: ["2026-01-01-deadbeef.png"] })).status).toBe(422);
+    expect((await app.request("/api/courses/solana/attachments/..%2Fprogress.json")).status).toBe(400);
   });
 
   it("ошибка агента — вопрос остаётся без ответа (ответит /review)", async () => {

@@ -21,6 +21,7 @@ import type {
   ReviewSessionResponse,
   StatsResponse,
   StepResponse,
+  UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../lib/api.ts";
 import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
@@ -28,6 +29,7 @@ import { buildAskPrompt } from "./agent/ask.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
 import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
+import { AttachmentError, AttachmentName, attachmentsDir, CONTENT_TYPE, saveAttachment } from "./attachments.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
 import {
   buildLectureCardsPrompt,
@@ -443,6 +445,39 @@ export function createApp({
     });
   });
 
+  /* ---------------- Картинки к вопросам ---------------- */
+
+  api.post("/courses/:id/attachments", async (c) => {
+    const p = parseParams(c, CourseParams);
+    if (p instanceof Response) return p;
+    if (!existsSync(join(courseDir(p.id), "course.json"))) return fail(c, 404, { error: `курс «${p.id}» не найден` });
+    let file: unknown;
+    try {
+      file = (await c.req.parseBody()).file;
+    } catch {
+      return fail(c, 400, { error: "ожидается multipart/form-data с полем file" });
+    }
+    if (!(file instanceof File)) return fail(c, 400, { error: "нет файла" });
+    try {
+      return c.json<UploadAttachmentResponse>({ name: await saveAttachment(file, learningDir, p.id) });
+    } catch (e) {
+      if (e instanceof AttachmentError) return fail(c, 422, { error: e.message });
+      throw e;
+    }
+  });
+
+  api.get("/courses/:id/attachments/:name", async (c) => {
+    const p = parseParams(c, z.object({ id: Slug, name: AttachmentName }));
+    if (p instanceof Response) return p;
+    const file = join(attachmentsDir(learningDir, p.id), p.name);
+    if (!existsSync(file)) return fail(c, 404, { error: "картинка не найдена" });
+    const ext = p.name.split(".").pop() ?? "";
+    return c.body(readFileSync(file), 200, {
+      "content-type": CONTENT_TYPE[ext] ?? "application/octet-stream",
+      "cache-control": "private, max-age=31536000, immutable",
+    });
+  });
+
   api.post("/courses/:id/progress/questions", async (c) => {
     const p = parseParams(c, CourseParams);
     if (p instanceof Response) return p;
@@ -553,6 +588,9 @@ export function createApp({
       if (body.slide !== undefined && body.slide >= step.slides.length) {
         return fail(c, 422, { error: `в шаге нет слайда ${body.slide + 1}` });
       }
+      if (body.images?.some((n) => !existsSync(join(attachmentsDir(learningDir, body.course), n)))) {
+        return fail(c, 422, { error: "картинка не найдена — вставь заново" });
+      }
       const dir = courseDir(body.course);
       let index = -1;
       const progress = await updateProgress(dir, body.course, (p) => {
@@ -569,6 +607,7 @@ export function createApp({
         slide: body.slide,
         text: body.text,
         quote: body.quote,
+        images: body.images?.map((n) => join(attachmentsDir(learningDir, body.course), n)),
         progress,
       });
       const after = async ({ result }: { result: string }) => {

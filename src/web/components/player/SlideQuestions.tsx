@@ -38,27 +38,49 @@ export function SlideQuestions({
   const status = useAgentStatus();
   const refresh = async () => onProgress((await api.course(courseId)).progress);
   const [text, setText] = useState("");
+  // Картинки к вопросу: Cmd+V скриншота или перетаскивание; загружаются сразу.
+  const [images, setImages] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(0);
+  const addImages = async (files: File[]) => {
+    const imgs = files.filter((f) => f.type.startsWith("image/")).slice(0, 4 - images.length);
+    if (!imgs.length) return false;
+    setError(undefined);
+    setUploading((n) => n + imgs.length);
+    for (const f of imgs) {
+      try {
+        const { name } = await api.uploadImage(courseId, f);
+        setImages((cur) => [...cur, name].slice(0, 4));
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+    return true;
+  };
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
 
   const items = progress.questions
     .map((q, index) => ({ q, index }))
     .filter(({ q }) => q.step === key && q.slide === slide);
-  const busy = agent.running || sending;
+  const busy = agent.running || sending || uploading > 0;
 
   const send = async () => {
-    const t = text.trim();
+    const t = text.trim() || (images.length ? "Что здесь происходит?" : "");
+    const imgs = images.length ? images : undefined;
     if (!t || busy) return;
     setSending(true);
     setError(undefined);
     try {
       if (status?.configured) {
-        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t, quote });
+        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t, quote, images: imgs });
         await refresh(); // вопрос уже записан сервером — показываем его сразу
       } else {
-        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t, quote }));
+        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t, quote, images: imgs }));
       }
       setText("");
+      setImages([]);
       onClearQuote();
     } catch (e) {
       setError((e as Error).message);
@@ -99,6 +121,7 @@ export function SlideQuestions({
         {items.map(({ q, index }) => (
           <div key={q.at + q.text} className="min-w-0">
             {q.quote && <Quote text={q.quote} />}
+            {q.images && q.images.length > 0 && <Thumbs course={courseId} names={q.images} />}
             <div className="text-[15px] font-medium [overflow-wrap:anywhere]">
               <span className="mr-2 text-accent">?</span>
               {q.text}
@@ -122,6 +145,14 @@ export function SlideQuestions({
           }}
         >
           {quote && <Quote text={quote} onRemove={onClearQuote} />}
+          {(images.length > 0 || uploading > 0) && (
+            <Thumbs
+              course={courseId}
+              names={images}
+              pending={uploading}
+              onRemove={(n) => setImages((cur) => cur.filter((x) => x !== n))}
+            />
+          )}
           <textarea
             ref={inputRef}
             className="block min-h-[64px] w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-2.5 text-[15px] placeholder:text-muted/70 focus:border-accent focus:outline-none"
@@ -129,6 +160,21 @@ export function SlideQuestions({
             aria-label="Вопрос по слайду"
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={(e) => {
+              const files = [...e.clipboardData.files];
+              if (files.some((f) => f.type.startsWith("image/"))) {
+                e.preventDefault();
+                addImages(files);
+              }
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              const files = [...e.dataTransfer.files];
+              if (files.length) {
+                e.preventDefault();
+                addImages(files);
+              }
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -141,12 +187,12 @@ export function SlideQuestions({
           />
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span className="flex-1 text-xs text-muted">
-              {status?.configured ? "Enter — спросить" : "Ответ появится после /review"}
+              {status?.configured ? "Enter — спросить · ⌘V — скриншот" : "Ответ появится после /review"}
             </span>
             {error && <span className="text-bad">{error}</span>}
             <button
               type="submit"
-              disabled={!text.trim() || busy}
+              disabled={(!text.trim() && images.length === 0) || busy}
               className="rounded-lg bg-accent px-4 py-1.5 font-semibold text-white hover:opacity-90 disabled:opacity-50"
             >
               {busy ? "Думаю…" : status?.configured ? "Спросить" : "Сохранить вопрос"}
@@ -190,6 +236,54 @@ function Quote({ text, onRemove }: { text: string; onRemove?: () => void }) {
           ✕
         </button>
       )}
+    </div>
+  );
+}
+
+/** Миниатюры картинок вопроса; клик открывает картинку целиком. */
+function Thumbs({
+  course,
+  names,
+  pending = 0,
+  onRemove,
+}: {
+  course: string;
+  names: string[];
+  pending?: number;
+  onRemove?: (name: string) => void;
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap gap-2">
+      {names.map((n) => (
+        <div key={n} className="relative">
+          <a href={api.imageUrl(course, n)} target="_blank" rel="noreferrer">
+            <img
+              src={api.imageUrl(course, n)}
+              alt="Картинка к вопросу"
+              className="h-16 max-w-[140px] rounded-md border border-line object-cover hover:border-accent"
+            />
+          </a>
+          {onRemove && (
+            <button
+              type="button"
+              onClick={() => onRemove(n)}
+              aria-label="Убрать картинку"
+              className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-surface-2 text-[11px] text-muted shadow-studio hover:text-text"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      ))}
+      {Array.from({ length: pending }, (_, i) => (
+        <div
+          // biome-ignore lint/suspicious/noArrayIndexKey: заглушки загрузки без идентичности
+          key={i}
+          className="grid h-16 w-24 place-items-center rounded-md border border-dashed border-line text-xs text-muted"
+        >
+          …
+        </div>
+      ))}
     </div>
   );
 }

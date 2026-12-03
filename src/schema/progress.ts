@@ -54,6 +54,8 @@ export const LearnerQuestion = z.object({
   text: z.string().min(1),
   /** Фрагмент слайда, который ученик выделил и процитировал в вопросе. */
   quote: z.string().optional(),
+  /** Картинки к вопросу: имена файлов в `learning/_attachments/<курс>/`. */
+  images: z.array(z.string()).optional(),
   at: IsoDateTime,
   answer: Markdown.optional(),
   answeredAt: IsoDateTime.optional(),

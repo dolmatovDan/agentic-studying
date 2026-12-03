@@ -5,12 +5,14 @@
  * Правило: по одному курсу одновременно идёт не больше одной задачи (агент пишет
  * в его файлы); новые курсы создаются тоже по одному.
  */
+
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { z } from "zod";
 import type { AgentEvent, AgentJob, AgentJobRequest, AgentUsageRecord } from "../../lib/api.ts";
 import { LectureKey, Slug, StepKey } from "../../schema/index.ts";
+import { AttachmentName, MAX_IMAGES } from "../attachments.ts";
 
 const Text = (max: number) => z.string().trim().min(2).max(max);
 
@@ -46,6 +48,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     slide: z.number().int().min(0).optional(),
     text: Text(2000),
     quote: Text(2000).optional(),
+    images: z.array(AttachmentName).max(MAX_IMAGES).optional(),
   }),
   z.strictObject({ kind: z.literal("notes"), course: Slug, step: StepKey }),
   z.strictObject({ kind: z.literal("lecture-cards"), lecture: LectureKey }),
