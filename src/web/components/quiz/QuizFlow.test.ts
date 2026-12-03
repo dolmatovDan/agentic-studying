@@ -92,7 +92,7 @@ describe("QuizFlow", () => {
     });
     const html = render(step2, p);
     expect(html).toContain("1 / 1");
-    expect(html.match(/Ждёт проверки в \/review/g)).toHaveLength(2);
+    expect(html.match(/Ждёт проверки — пока сверь сам/g)).toHaveLength(2);
     expect(html).toContain("токен — данные");
   });
 });
