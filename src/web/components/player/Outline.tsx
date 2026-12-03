@@ -109,8 +109,8 @@ function SlidesMini({ slide, count, inQuiz }: { slide: number; count: number; in
   return (
     <div className="col-start-2 mt-1.5 flex gap-1" aria-hidden>
       {Array.from({ length: count }, (_, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: отрезки шкалы не переупорядочиваются
         <span
+          // biome-ignore lint/suspicious/noArrayIndexKey: отрезки шкалы не переупорядочиваются
           key={i}
           className={cn("h-1 max-w-[18px] min-w-0 flex-1 rounded-xs bg-line", (inQuiz || i <= slide) && "bg-accent")}
         />
