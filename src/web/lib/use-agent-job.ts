@@ -46,6 +46,24 @@ export function useAgentJob({
         done.current?.(next);
       }
     });
+    // Соединение оборвалось: если сервер перезапустился, задачи (они живут в памяти) больше нет —
+    // показываем это, а не вечное «работает». Если сервер просто недоступен, EventSource переподключится сам.
+    es.onerror = () => {
+      fetch(`/api/agent/jobs/${j.id}`).then(
+        (res) => {
+          if (res.status !== 404 || source.current !== es) return;
+          es.close();
+          const lost: AgentJob = {
+            ...j,
+            status: "error",
+            error: "задача прервана: сервер перезапустился. Запусти её заново",
+          };
+          setJob((cur) => (cur && cur.id === j.id ? { ...cur, status: lost.status, error: lost.error } : cur));
+          done.current?.(lost);
+        },
+        () => {},
+      );
+    };
     es.addEventListener("event", (e) => {
       const ev = JSON.parse((e as MessageEvent<string>).data) as AgentEvent;
       setJob((cur) => cur && { ...cur, events: [...cur.events, ev] });
