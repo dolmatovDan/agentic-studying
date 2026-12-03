@@ -70,7 +70,7 @@ describe("QuizFlow", () => {
     expect(html).toContain("0 / 1");
     expect(html).toContain("✗ Неверно");
     expect(html).toContain("ты был уверен");
-    expect(html).toContain("◐ Частично · проверено в /review");
+    expect(html).toContain("◐ Частично · проверил агент");
     expect(html).toContain("Эталон:");
     expect(html).toContain("Остались вопросы по шагу?");
     expect(html).toContain("Пройти квиз заново");
@@ -79,7 +79,7 @@ describe("QuizFlow", () => {
     expect(html.match(/type="checkbox"[^>]*checked=""/g)).toHaveLength(1);
   });
 
-  it("open без проверки /review — «Ждёт проверки»", () => {
+  it("open без проверки агентом — «Ждёт проверки»", () => {
     const at = "2026-12-02T10:00:00Z";
     const p = Progress.parse({
       ...progress,

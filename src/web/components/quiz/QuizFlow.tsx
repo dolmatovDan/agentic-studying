@@ -356,9 +356,9 @@ function McqReview({ item, question }: { item: ReviewedQuestion; question: Extra
 }
 
 const VERDICT = {
-  correct: ["ok", "✓ Верно · проверено в /review"],
-  partial: ["pend", "◐ Частично · проверено в /review"],
-  wrong: ["bad", "✗ Неверно · проверено в /review"],
+  correct: ["ok", "✓ Верно · проверил агент"],
+  partial: ["pend", "◐ Частично · проверил агент"],
+  wrong: ["bad", "✗ Неверно · проверил агент"],
 } as const;
 
 function OpenReview({
@@ -443,8 +443,7 @@ function OpenReview({
   );
 }
 
-/** Вопросы ученика по этому шагу и ответы на них из /review. */
-/** «Проверить сейчас»: /review через агента прямо с экрана разбора. */
+/** «Проверить сейчас»: разбор оставшихся ответов и вопросов агентом (скил /review) с экрана разбора. */
 function ReviewAgent({
   courseId,
   step,
@@ -563,7 +562,7 @@ function LearnerQuestions({
               </details>
             ) : (
               <div className="mt-1 text-sm text-warn">
-                {asking ? "● Агент отвечает…" : "● Ответа пока нет — его даст /review"}
+                {asking ? "● Агент отвечает…" : "● Ответа пока нет — нажми «Проверить сейчас» вверху разбора"}
               </div>
             )}
           </div>
@@ -625,7 +624,7 @@ function AskQuestion({
       <p className="mb-2.5 text-[15px] text-muted">
         {live
           ? "Агент ответит сразу, вопрос и ответ сохранятся в урок."
-          : "Вопрос сохранится в урок, ответ появится после /review."}
+          : "Агент не подключён: вопрос сохранится в урок, ответ даст /review в Claude Code."}
       </p>
       <textarea
         className={cn(textareaClass, "min-h-[70px]")}

@@ -211,7 +211,9 @@ export function SlideQuestions({
           />
           <div className="mt-2 flex items-center gap-3 text-sm">
             <span className="flex-1 text-xs text-muted">
-              {status?.configured ? "Enter — спросить · ⌘V — скриншот" : "Ответ появится после /review"}
+              {status?.configured
+                ? "Enter — спросить · ⌘V — скриншот"
+                : "Агент не подключён — ответ даст /review в Claude Code"}
             </span>
             {error && <span className="text-bad">{error}</span>}
             <button
@@ -239,13 +241,14 @@ function Pending({ job, configured }: { job: AgentJob | undefined; configured: b
     );
   }
   if (job?.status === "error") {
-    return (
-      <div className="mt-1.5 text-sm text-bad">Не получилось ответить ({job.error}). Ответ придёт после /review.</div>
-    );
+    return <div className="mt-1.5 text-sm text-bad">Не получилось ответить ({job.error}). Спроси ещё раз.</div>;
   }
   return (
     <div className="mt-1.5 text-sm text-warn">
-      ● {configured ? "Ответ не пришёл — появится после /review" : "Ответ появится после /review"}
+      ●{" "}
+      {configured
+        ? "Ответ не пришёл — спроси ещё раз или нажми «Проверить сейчас» в разборе квиза"
+        : "Ответа пока нет — агент не подключён, ответ даст /review в Claude Code"}
     </div>
   );
 }
