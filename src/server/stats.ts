@@ -7,7 +7,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { ActivityDay, AgentJobKind, AgentUsageRecord, AnswerTally, StatsResponse, WeakSpot } from "../lib/api.ts";
-import { Course, Progress, Step } from "../schema/index.ts";
+import { Course, CourseCards, Progress, type Question, Step } from "../schema/index.ts";
+import { CARDS_FILE, cardKey } from "./cards.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson } from "./courses.ts";
 import { localDate } from "./progress.ts";
 
@@ -16,6 +17,8 @@ export type CourseData = {
   progress: Progress;
   /** Сгенерированные шаги по ключу `<подтема>/<NN>` — нужны для текста вопросов. */
   steps: Map<string, Step>;
+  /** Свои карточки курса (cards.json) по ключу `<подтема>/<NN>/x-…` — текст вопросов-карточек. */
+  cards?: Map<string, Question>;
 };
 
 /** Сколько недель показывать в сетке активности. */
@@ -94,12 +97,12 @@ export function computeStats(courses: CourseData[], usage: AgentUsageRecord[], n
   /* ---------- Слабые места ---------- */
   const sureWrong: WeakSpot[] = [];
   const due: WeakSpot[] = [];
-  for (const { course, progress, steps } of courses) {
+  for (const { course, progress, steps, cards } of courses) {
     const spot = (question: string): WeakSpot => {
       const [subtopic = "", step = "", qid = ""] = question.split("/");
       const sub = course.subtopics.find((s) => s.id === subtopic);
       const outline = sub?.steps.find((s) => s.id === step);
-      const q = steps.get(`${subtopic}/${step}`)?.quiz.find((x) => x.id === qid);
+      const q = steps.get(`${subtopic}/${step}`)?.quiz.find((x) => x.id === qid) ?? cards?.get(question);
       return {
         course: course.id,
         courseTitle: course.title,
@@ -161,7 +164,18 @@ export function computeStats(courses: CourseData[], usage: AgentUsageRecord[], n
 
 const UsageLine = z.object({
   at: z.iso.datetime({ offset: true }),
-  kind: z.enum(["next-step", "new-course", "add-goal", "review", "ask"]),
+  kind: z.enum([
+    "next-step",
+    "new-course",
+    "add-goal",
+    "review",
+    "ask",
+    "notes",
+    "lecture-cards",
+    "check",
+    "grade",
+    "explain",
+  ]) satisfies z.ZodType<AgentJobKind>,
   course: z.string().optional(),
   status: z.enum(["running", "done", "error", "cancelled"]),
   costUsd: z.number().nonnegative().optional(),
@@ -199,7 +213,10 @@ export async function loadStats(learningDir: string, usageFile: string | undefin
       const res = await readJson(join(dir, `${key}.json`), Step, `${key}.json`);
       if (res.ok) steps.set(key, res.data);
     }
-    courses.push({ course: course.data, progress: progress.ok ? progress.data : emptyProgress(id), steps });
+    // Битый cards.json статистику не ломает: вопросы-карточки покажутся ключами.
+    const own = await readJson(join(dir, CARDS_FILE), CourseCards, CARDS_FILE);
+    const cards = new Map(own.ok ? own.data.cards.map((c) => [cardKey(c), c.question] as const) : []);
+    courses.push({ course: course.data, progress: progress.ok ? progress.data : emptyProgress(id), steps, cards });
   }
 
   let usage: AgentUsageRecord[] = [];

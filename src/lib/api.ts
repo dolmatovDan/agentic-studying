@@ -118,7 +118,8 @@ export type AgentJobKind =
   | "notes"
   | "lecture-cards"
   | "check"
-  | "grade";
+  | "grade"
+  | "explain";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -146,7 +147,9 @@ export type AgentJobRequest =
   /** Проверка открытого ответа в сессии повторения; результат — `ВЕРДИКТ: …` + разбор. */
   | { kind: "check"; card: string; answer: string }
   /** Автопроверка открытых ответов квиза шага сразу после отправки. */
-  | { kind: "grade"; course: string; step: string };
+  | { kind: "grade"; course: string; step: string }
+  /** «Объясни сам»: агент разбирает объяснение шага своими словами, сервер пишет отзыв и карточки. */
+  | { kind: "explain"; course: string; step: string; text: string };
 
 /** Материалы к теме: ссылки и загруженные файлы (`ref` из `POST /api/materials`). */
 export type Materials = { urls?: string[]; files?: string[] };
@@ -171,11 +174,14 @@ export type ReviewCardSource =
     };
 
 export type ReviewCard = {
-  /** `c:<курс>:<подтема>/<NN>/<id>` или `l:<курс-лекций>/<NN-slug>/<id>`. */
+  /**
+   * `c:<курс>:<подтема>/<NN>/<id>` или `l:<курс-лекций>/<NN-slug>/<id>`.
+   * Своя карточка курса (cards.json) — тот же вид, id `x-<hex>`.
+   */
   id: string;
   source: ReviewCardSource;
   question: Question;
-  /** sure_wrong | wrong | partial | scheduled | new */
+  /** sure_wrong | wrong | partial | scheduled | question | explanation | new */
   reason: string;
   due: string;
   isNew: boolean;

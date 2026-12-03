@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import type { z } from "zod";
 import { compile } from "../src/lib/calc.ts";
-import { Course, Progress, type Question, Step } from "../src/schema/index.ts";
+import { Course, CourseCards, Progress, type Question, Step } from "../src/schema/index.ts";
 
 type Issue = { file: string; where: string; msg: string };
 
@@ -82,9 +82,27 @@ export function validateCourseDir(dir: string) {
     }
   }
   for (const name of readdirSync(dir)) {
-    if (name === "course.json" || name === "progress.json" || name.startsWith(".")) continue;
+    if (["course.json", "progress.json", "cards.json", "konspekt.md"].includes(name) || name.startsWith(".")) continue;
     if (!outline.has(name) || !statSync(join(dir, name)).isDirectory())
       warn(name, "", "не относится ни к одной подтеме курса");
+  }
+
+  // ---------- cards.json: свои карточки повторения ----------
+  const cards = new Map<string, Question>(); // "sub/NN/x-…" → вопрос
+  if (existsSync(join(dir, "cards.json"))) {
+    const cc = read("cards.json", CourseCards);
+    if (cc) {
+      if (cc.course !== course.id) err("cards.json", "course", `ожидалось «${course.id}»`);
+      cc.cards.forEach((c, i) => {
+        const [sub, st] = c.step.split("/");
+        if (!outline.get(sub as string)?.has(st as string))
+          err("cards.json", `cards.${i}.step`, "такого шага нет в плане");
+        if (c.question.id !== c.id) err("cards.json", `cards.${i}.question.id`, `ожидалось «${c.id}»`);
+        const key = `${c.step}/${c.id}`;
+        if (cards.has(key)) err("cards.json", `cards.${i}.id`, `повторяется id карточки «${c.id}»`);
+        cards.set(key, c.question);
+      });
+    }
   }
 
   // ---------- progress.json ----------
@@ -99,7 +117,7 @@ export function validateCourseDir(dir: string) {
       }
       const findQ = (key: string) => {
         const [sub, st, q] = key.split("/");
-        return steps.get(`${sub}/${st}`)?.get(q as string);
+        return steps.get(`${sub}/${st}`)?.get(q as string) ?? cards.get(key);
       };
       p.attempts.forEach((a, i) => {
         const where = `attempts.${i}`;

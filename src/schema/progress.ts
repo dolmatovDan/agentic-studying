@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDateTime, Markdown, SchemaVersion, Slug } from "./common.ts";
+import { CardId, IsoDateTime, Markdown, SchemaVersion, Slug } from "./common.ts";
 
 /** Ключ шага: `<подтема>/<шаг>`, например `program-types/02`. */
 export const StepKey = z.string().regex(/^[a-z0-9-]+\/\d{2}$/, "ключ шага: <подтема>/<NN>");
@@ -59,12 +59,34 @@ export const LearnerQuestion = z.object({
   at: IsoDateTime,
   answer: Markdown.optional(),
   answeredAt: IsoDateTime.optional(),
+  /** Карточка повторения, которую агент сделал из этого вопроса (cards.json). */
+  card: CardId.optional(),
 });
+
+/** Объяснение главной идеи шага своими словами (метод Фейнмана) и отзыв агента. */
+export const Explanation = z.object({
+  text: z.string().min(1),
+  at: IsoDateTime,
+  /** Отзыв агента; нет — агент ещё не ответил или не смог. */
+  feedback: z
+    .object({
+      /** Что в объяснении верно. */
+      correct: Markdown,
+      /** Пробелы и неточности, конкретно. */
+      gaps: Markdown,
+      at: IsoDateTime,
+    })
+    .optional(),
+  /** Карточки повторения на найденные пробелы (cards.json). */
+  cards: z.array(CardId).default([]),
+});
+export type Explanation = z.infer<typeof Explanation>;
 
 /** Карточка в очереди повторения. Интервал удваивается при верном ответе и сбрасывается при ошибке. */
 export const ReviewItem = z.object({
   question: QuestionKey,
-  reason: z.enum(["wrong", "sure_wrong", "partial", "scheduled"]),
+  /** question / explanation — новая своя карточка из вопроса ученика или из отзыва на объяснение. */
+  reason: z.enum(["wrong", "sure_wrong", "partial", "scheduled", "question", "explanation"]),
   /** Дата, начиная с которой вопрос показывается снова (YYYY-MM-DD). */
   due: z.iso.date(),
   intervalDays: z.number().int().min(1),
@@ -78,6 +100,8 @@ export const Progress = z.object({
   attempts: z.array(Attempt).default([]),
   questions: z.array(LearnerQuestion).default([]),
   reviewQueue: z.array(ReviewItem).default([]),
+  /** Последнее объяснение шага своими словами: ключ шага → объяснение и отзыв. */
+  explanations: z.record(StepKey, Explanation).default({}),
 });
 export type Progress = z.infer<typeof Progress>;
 export type Attempt = z.infer<typeof Attempt>;

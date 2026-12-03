@@ -65,6 +65,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("lecture-cards"), lecture: LectureKey }),
   z.strictObject({ kind: z.literal("check"), card: z.string().min(3).max(300), answer: Text(4000) }),
   z.strictObject({ kind: z.literal("grade"), course: Slug, step: StepKey }),
+  z.strictObject({ kind: z.literal("explain"), course: Slug, step: StepKey, text: Text(4000) }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -103,6 +104,9 @@ export function describe(req: AgentJobRequest): {
     case "grade":
       // Промпт собирает app.ts (grade.ts), вердикты сервер применяет к progress.json.
       return { title: "Проверка ответов квиза", prompt: req.step, effort: "low", mode: "answer" };
+    case "explain":
+      // Промпт собирает app.ts (explain.ts), отзыв и карточки сервер пишет в прогресс.
+      return { title: "Объясни сам", prompt: req.text, effort: "low", mode: "answer" };
     case "check":
       return { title: "Проверка ответа", prompt: req.answer, effort: "low", mode: "answer" };
     case "next-step":
@@ -164,7 +168,8 @@ export class JobManager {
    */
   private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
     if (j.kind === "new-course") return "#new-course";
-    if (j.kind === "ask" || j.kind === "notes" || j.kind === "grade") return `#${j.kind}:${j.course}`;
+    if (j.kind === "ask" || j.kind === "notes" || j.kind === "grade" || j.kind === "explain")
+      return `#${j.kind}:${j.course}`;
     if (j.kind === "lecture-cards" || j.kind === "check") return `#${j.kind}`;
     return j.course ?? "";
   }
@@ -176,14 +181,15 @@ export class JobManager {
   /**
    * Запустить задачу. `opts.prompt` заменяет промпт из describe() (для ask его собирает app.ts),
    * `opts.after` выполняется после успешного ответа агента (для ask — запись ответа в прогресс);
-   * его ошибка делает задачу ошибочной.
+   * его ошибка делает задачу ошибочной, а возвращённая строка заменяет итог задачи
+   * (для ask — ответ без служебного блока карточки).
    */
   start(
     req: AgentJobRequest,
     opts: {
       prompt?: string;
       question?: number;
-      after?: (r: RunResult) => Promise<void>;
+      after?: (r: RunResult) => Promise<unknown>;
       /** Лимит трат на задачу. */
       budgetUsd?: number;
       /** После завершения при любом исходе (уборка временных файлов). */
@@ -226,8 +232,8 @@ export class JobManager {
       })
       .then(async (r) => {
         if (abort.signal.aborted) return { ok: false as const, cancelled: true };
-        await opts.after?.(r); // ошибка записи результата — ошибка задачи
-        return { ok: true as const, r };
+        const shown = await opts.after?.(r); // ошибка записи результата — ошибка задачи
+        return { ok: true as const, r: typeof shown === "string" ? { ...r, result: shown } : r };
       })
       .then(
         (x) => {

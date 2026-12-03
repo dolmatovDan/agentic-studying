@@ -39,7 +39,14 @@ export function schedule<T extends QueueItem>(item: T | undefined, question: str
 }
 
 /** Порядок в сессии: сначала самое опасное, потом самое просроченное, новые — в конце. */
-const REASON_RANK: Record<string, number> = { sure_wrong: 0, wrong: 1, partial: 2, scheduled: 3 };
+const REASON_RANK: Record<string, number> = {
+  sure_wrong: 0,
+  wrong: 1,
+  partial: 2,
+  question: 3,
+  explanation: 3,
+  scheduled: 4,
+};
 
 export type DueEntry =
   | { kind: "course"; course: string; key: string; reason: string; due: string; isNew: false }
