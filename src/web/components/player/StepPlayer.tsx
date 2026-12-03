@@ -4,6 +4,7 @@ import { api } from "@/lib/api.ts";
 import { useAgentJob } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, stepHref } from "@/lib/use-hash-route.ts";
+import { cn } from "@/lib/utils.ts";
 import type { StepProgressPatch } from "../../../lib/api.ts";
 import type { Course, Progress, Step } from "../../../schema/index.ts";
 import { ErrorBox } from "../ErrorBox.tsx";
@@ -19,6 +20,8 @@ import { Topbar } from "./Topbar.tsx";
 
 const OUTLINE_KEY = "player-outline";
 const SIDE_KEY = "player-side";
+const SIDE_WIDTH_KEY = "player-side-width";
+const SIDE_DEFAULT = 380;
 /** Уже этого правая панель и оглавление вместе не помещаются — оглавление сворачивается. */
 const NARROW = "(max-width: 1599px)";
 
@@ -183,6 +186,12 @@ function Player({
   // Правая панель с вопросами по слайду (Q). Повторное нажатие закрывает.
   const [side, setSide] = useState(() => localStorage.getItem(SIDE_KEY) === "questions");
   useEffect(() => localStorage.setItem(SIDE_KEY, side ? "questions" : ""), [side]);
+  // Ширина панели: тянется за левый край, двойной клик — по умолчанию.
+  const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem(SIDE_WIDTH_KEY)) || SIDE_DEFAULT);
+  const [resizing, setResizing] = useState(false);
+  useEffect(() => {
+    if (!resizing) localStorage.setItem(SIDE_WIDTH_KEY, String(sideWidth));
+  }, [sideWidth, resizing]);
   const toggleSide = useCallback(() => setSide((cur) => !cur), []);
   const askRef = useRef<HTMLTextAreaElement>(null);
   /** Открыть панель (не переключая) и поставить курсор в поле вопроса. */
@@ -244,8 +253,13 @@ function Player({
   return (
     <MotionConfig reducedMotion="user">
       <div
-        className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto] transition-[grid-template-columns] duration-200 ease-out motion-reduce:transition-none"
-        style={{ gridTemplateColumns: `${outlineOpen ? "280px" : "0"} minmax(0,1fr) ${sideShown ? "380px" : "0"}` }}
+        className={cn(
+          "grid h-full grid-rows-[auto_minmax(0,1fr)_auto] transition-[grid-template-columns] duration-200 ease-out motion-reduce:transition-none",
+          resizing && "transition-none select-none",
+        )}
+        style={{
+          gridTemplateColumns: `${outlineOpen ? "280px" : "0"} minmax(0,1fr) ${sideShown ? `${sideWidth}px` : "0"}`,
+        }}
       >
         <Topbar
           course={course}
@@ -297,6 +311,10 @@ function Player({
         </main>
         {sideShown ? (
           <SidePanel
+            width={sideWidth}
+            onResize={setSideWidth}
+            onResizing={setResizing}
+            onResetWidth={() => setSideWidth(SIDE_DEFAULT)}
             onClose={() => setSide(false)}
             questionCount={progress.questions.filter((q) => q.step === key && q.slide === slide).length}
           >
