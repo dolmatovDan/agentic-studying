@@ -25,7 +25,7 @@ import type {
   UploadAttachmentResponse,
   UploadMaterialsResponse,
 } from "../lib/api.ts";
-import { Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
+import { Confidence, Course, Grade, LectureDeck, Progress, Slug, Step, StepId } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
 import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
@@ -96,6 +96,8 @@ const ReviewAnswerBody = z.strictObject({
   card: z.string().min(3).max(300),
   answer: z.union([z.number().int().min(0), z.string().trim().min(1).max(4000)]),
   grade: Grade.optional(),
+  /** Уверенность до ответа; старые клиенты её не шлют. */
+  confidence: Confidence.optional(),
 });
 const StepParams = z.object({ id: Slug, subtopic: Slug, step: StepId });
 const AttemptParams = z.object({ id: Slug, index: z.coerce.number().int().min(0) });
@@ -363,12 +365,14 @@ export function createApp({
       if (card.source.kind === "course") {
         const key = body.card.split(":")[2] as string;
         const p = await updateProgress(courseDir(card.source.course), card.source.course, (pr) =>
-          applyCourseReview(pr, key, answer, result, now),
+          applyCourseReview(pr, key, answer, result, now, body.confidence),
         );
         due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
       } else {
         const key = body.card.slice(2);
-        const p = await updateLectureProgress(learningDir, (pr) => applyLectureReview(pr, key, answer, result, now));
+        const p = await updateLectureProgress(learningDir, (pr) =>
+          applyLectureReview(pr, key, answer, result, now, body.confidence),
+        );
         due = p.reviewQueue.find((r) => r.question === key)?.due ?? localDate(now, 1);
       }
       return c.json<ReviewAnswerResponse>({ result, due, days: daysUntil(due, now) });

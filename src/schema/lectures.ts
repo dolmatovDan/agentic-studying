@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoDateTime, SchemaVersion, Slug } from "./common.ts";
+import { Confidence } from "./progress.ts";
 import { Question } from "./step.ts";
 
 /**
@@ -43,11 +44,13 @@ export const LectureAttempt = z.object({
   at: IsoDateTime,
   answer: z.union([z.number().int().min(0), z.string()]),
   result: Grade,
+  /** Уверенность, выбранная до ответа; у старых попыток её нет. */
+  confidence: Confidence.optional(),
 });
 
 export const LectureReviewItem = z.object({
   question: LectureQuestionKey,
-  reason: z.enum(["wrong", "partial", "scheduled"]),
+  reason: z.enum(["wrong", "sure_wrong", "partial", "scheduled"]),
   due: z.iso.date(),
   intervalDays: z.number().int().min(1),
 });

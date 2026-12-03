@@ -6,9 +6,9 @@
  * Интервалы одни для курсов и лекций:
  * - верно — интервал ×2 (новый вопрос лекции — сразу 3 дня);
  * - частично — интервал пополам (не меньше дня);
- * - неверно — завтра, интервал 1.
+ * - неверно — завтра, интервал 1 (если ученик был уверен — причина `sure_wrong`, такие идут первыми).
  */
-import type { Grade, LectureDeck, LectureProgress, Progress, Question } from "../schema/index.ts";
+import type { Confidence, Grade, LectureDeck, LectureProgress, Progress, Question } from "../schema/index.ts";
 import { localDate } from "./progress.ts";
 
 /** Сколько новых вопросов по лекциям вводить в день. */
@@ -21,13 +21,19 @@ type QueueItem = { question: string; reason: string; due: string; intervalDays: 
 const DAY = 24 * 60 * 60 * 1000;
 
 /** Новое состояние карточки после ответа. */
-export function schedule<T extends QueueItem>(item: T | undefined, question: string, grade: Grade, now: Date) {
+export function schedule<T extends QueueItem>(
+  item: T | undefined,
+  question: string,
+  grade: Grade,
+  now: Date,
+  confidence?: Confidence,
+) {
   const prev = item?.intervalDays;
   let intervalDays: number;
-  let reason: "wrong" | "partial" | "scheduled";
+  let reason: "wrong" | "sure_wrong" | "partial" | "scheduled";
   if (grade === "wrong") {
     intervalDays = 1;
-    reason = "wrong";
+    reason = confidence === "sure" ? "sure_wrong" : "wrong";
   } else if (grade === "partial") {
     intervalDays = Math.max(1, Math.floor((prev ?? 2) / 2));
     reason = "partial";
@@ -103,24 +109,33 @@ export function gradeAnswer(q: Question, answer: number | string, grade: Grade |
   return grade;
 }
 
-/** Ответ в сессии по вопросу курса: попытка + пересчёт очереди. */
+/**
+ * Ответ в сессии по вопросу курса: попытка + пересчёт очереди. Уверенность в схеме курса
+ * обязательна: без выбора (старый клиент) пишется заглушка "unsure" без `source` — такие
+ * попытки калибровка не учитывает; выбранная уверенность помечается `source: "review"`.
+ */
 export function applyCourseReview(
   progress: Progress,
   key: string,
   answer: number | string,
   result: Grade,
   now: Date,
+  confidence?: Confidence,
 ): Progress {
   const queue = [...progress.reviewQueue];
   const i = queue.findIndex((r) => r.question === key);
-  const next = schedule(queue[i], key, result, now);
+  const next = schedule(queue[i], key, result, now, confidence);
   if (i === -1) queue.push(next);
   else queue[i] = next;
-  return {
-    ...progress,
-    attempts: [...progress.attempts, { question: key, at: now.toISOString(), answer, confidence: "unsure", result }],
-    reviewQueue: queue,
+  const attempt = {
+    question: key,
+    at: now.toISOString(),
+    answer,
+    confidence: confidence ?? ("unsure" as const),
+    result,
+    ...(confidence ? { source: "review" as const } : {}),
   };
+  return { ...progress, attempts: [...progress.attempts, attempt], reviewQueue: queue };
 }
 
 /** Ответ в сессии по вопросу лекции. */
@@ -130,15 +145,19 @@ export function applyLectureReview(
   answer: number | string,
   result: Grade,
   now: Date,
+  confidence?: Confidence,
 ): LectureProgress {
   const queue = [...progress.reviewQueue];
   const i = queue.findIndex((r) => r.question === key);
-  const next = schedule(queue[i], key, result, now);
+  const next = schedule(queue[i], key, result, now, confidence);
   if (i === -1) queue.push(next);
   else queue[i] = next;
   return {
     ...progress,
-    attempts: [...progress.attempts, { question: key, at: now.toISOString(), answer, result }],
+    attempts: [
+      ...progress.attempts,
+      { question: key, at: now.toISOString(), answer, result, ...(confidence ? { confidence } : {}) },
+    ],
     reviewQueue: queue,
   };
 }

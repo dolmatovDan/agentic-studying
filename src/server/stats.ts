@@ -6,10 +6,19 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import type { ActivityDay, AgentJobKind, AgentUsageRecord, AnswerTally, StatsResponse, WeakSpot } from "../lib/api.ts";
-import { Course, Progress, Step } from "../schema/index.ts";
+import type {
+  ActivityDay,
+  AgentJobKind,
+  AgentUsageRecord,
+  AnswerTally,
+  CalibrationBucket,
+  StatsResponse,
+  WeakSpot,
+} from "../lib/api.ts";
+import { type Confidence, Course, type LectureProgress, Progress, Step } from "../schema/index.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson } from "./courses.ts";
 import { localDate } from "./progress.ts";
+import { readLectureProgress } from "./progress-store.ts";
 
 export type CourseData = {
   course: Course;
@@ -36,7 +45,59 @@ function daysBetween(a: string, b: string): number {
 
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
-export function computeStats(courses: CourseData[], usage: AgentUsageRecord[], now: Date): StatsResponse {
+/**
+ * Попытки курса, уверенности которых можно верить. С `source` — квиз или повторение с выбором.
+ * Без `source` (записи до его появления): квиз отправляет все вопросы шага разом с одним `at`,
+ * а старое повторение писало по одной попытке с заглушкой "unsure". Поэтому одиночное "unsure"
+ * без `source` считается повторением без выбора и пропускается; "sure"/"guess" бывают только в квизе.
+ */
+export function trustedConfidence(progress: Progress): { attempts: Progress["attempts"]; excluded: number } {
+  const batch = (a: Progress["attempts"][number]) => `${a.question.split("/").slice(0, 2).join("/")}@${a.at}`;
+  const sizes = new Map<string, number>();
+  for (const a of progress.attempts) sizes.set(batch(a), (sizes.get(batch(a)) ?? 0) + 1);
+  const attempts: Progress["attempts"] = [];
+  let excluded = 0;
+  for (const a of progress.attempts) {
+    if (a.source || a.confidence !== "unsure" || (sizes.get(batch(a)) ?? 0) > 1) attempts.push(a);
+    else excluded++;
+  }
+  return { attempts, excluded };
+}
+
+/** Калибровка: по каждой уверенности — сколько проверенных ответов и доля верных (частично = ½). */
+export function computeCalibration(courses: CourseData[], lectures?: LectureProgress): StatsResponse["calibration"] {
+  const order: Confidence[] = ["sure", "unsure", "guess"];
+  const buckets = new Map<Confidence, CalibrationBucket>(
+    order.map((c) => [c, { confidence: c, answers: 0, correct: 0, partial: 0, wrong: 0, share: null }]),
+  );
+  const add = (confidence: Confidence, result: string) => {
+    if (result !== "correct" && result !== "partial" && result !== "wrong") return; // pending не считаем
+    const b = buckets.get(confidence) as CalibrationBucket;
+    b.answers++;
+    b[result]++;
+  };
+  let excluded = 0;
+  for (const { progress } of courses) {
+    const t = trustedConfidence(progress);
+    excluded += t.excluded;
+    for (const a of t.attempts) add(a.confidence, a.result);
+  }
+  for (const a of lectures?.attempts ?? []) {
+    if (a.confidence) add(a.confidence, a.result);
+    else excluded++;
+  }
+  for (const b of buckets.values()) {
+    b.share = b.answers ? round2((b.correct + b.partial / 2) / b.answers) : null;
+  }
+  return { buckets: order.map((c) => buckets.get(c) as CalibrationBucket), excluded };
+}
+
+export function computeStats(
+  courses: CourseData[],
+  usage: AgentUsageRecord[],
+  now: Date,
+  lectures?: LectureProgress,
+): StatsResponse {
   const today = localDate(now);
 
   /* ---------- Активность ---------- */
@@ -146,6 +207,7 @@ export function computeStats(courses: CourseData[], usage: AgentUsageRecord[], n
     today,
     activity: { streak, activeDays: activeDays.size, days },
     accuracy: { total, courses: accuracyCourses },
+    calibration: computeCalibration(courses, lectures),
     weak: { sureWrong, due },
     agent: {
       monthUsd: round2(monthUsd),
@@ -161,7 +223,17 @@ export function computeStats(courses: CourseData[], usage: AgentUsageRecord[], n
 
 const UsageLine = z.object({
   at: z.iso.datetime({ offset: true }),
-  kind: z.enum(["next-step", "new-course", "add-goal", "review", "ask"]),
+  kind: z.enum([
+    "next-step",
+    "new-course",
+    "add-goal",
+    "review",
+    "ask",
+    "notes",
+    "lecture-cards",
+    "check",
+    "grade",
+  ]) satisfies z.ZodType<AgentJobKind>,
   course: z.string().optional(),
   status: z.enum(["running", "done", "error", "cancelled"]),
   costUsd: z.number().nonnegative().optional(),
@@ -210,5 +282,11 @@ export async function loadStats(learningDir: string, usageFile: string | undefin
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     }
   }
-  return { ...computeStats(courses, usage, now), skipped };
+  let lectures: LectureProgress | undefined;
+  try {
+    lectures = await readLectureProgress(learningDir);
+  } catch {
+    // невалидный _lectures/progress.json — калибровка без лекций
+  }
+  return { ...computeStats(courses, usage, now, lectures), skipped };
 }

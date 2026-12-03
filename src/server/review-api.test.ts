@@ -104,6 +104,46 @@ describe("лекции и общая колода", () => {
     expect((await post("/api/review/answer", { card: "l:os/08-rcu/q9", answer: 0 })).status).toBe(404);
   });
 
+  it("уверенность из повторения сохраняется в попытках курса и лекции; без неё — как раньше", async () => {
+    const { learningDir, post, jobs } = setup();
+    const { id } = (await (await post("/api/agent/jobs", { kind: "lecture-cards", lecture: "os/08-rcu" })).json()) as {
+      id: string;
+    };
+    await jobs.settled(id);
+    const courseProgress = () => JSON.parse(readFileSync(join(learningDir, "solana", "progress.json"), "utf8"));
+    const lectureProgress = () => JSON.parse(readFileSync(join(learningDir, "_lectures", "progress.json"), "utf8"));
+
+    // Курс: уверен, но неверно → source review, в очереди sure_wrong.
+    expect(
+      (await post("/api/review/answer", { card: "c:solana:program-types/01/q1", answer: 0, confidence: "sure" }))
+        .status,
+    ).toBe(200);
+    let cp = courseProgress();
+    expect(cp.attempts.at(-1)).toMatchObject({ confidence: "sure", source: "review", result: "wrong" });
+    expect(cp.reviewQueue.find((r: { question: string }) => r.question === "program-types/01/q1")).toMatchObject({
+      reason: "sure_wrong",
+      intervalDays: 1,
+    });
+
+    // Старый клиент без уверенности: заглушка unsure без source.
+    await post("/api/review/answer", { card: "c:solana:program-types/01/q1", answer: 1 });
+    cp = courseProgress();
+    expect(cp.attempts.at(-1)).toMatchObject({ confidence: "unsure", result: "correct" });
+    expect(cp.attempts.at(-1).source).toBeUndefined();
+
+    // Лекция: уверенность пишется в попытку, без неё — поля нет.
+    await post("/api/review/answer", { card: "l:os/08-rcu/q1", answer: "текст", grade: "wrong", confidence: "sure" });
+    await post("/api/review/answer", { card: "l:os/08-rcu/q2", answer: 1 });
+    const lp = lectureProgress();
+    expect(lp.attempts[0]).toMatchObject({ question: "os/08-rcu/q1", confidence: "sure", result: "wrong" });
+    expect(lp.attempts[1].confidence).toBeUndefined();
+    expect(lp.reviewQueue[0]).toMatchObject({ question: "os/08-rcu/q1", reason: "sure_wrong" });
+
+    expect((await post("/api/review/answer", { card: "l:os/08-rcu/q2", answer: 1, confidence: "maybe" })).status).toBe(
+      400,
+    );
+  });
+
   it("сессия включает просроченные вопросы курсов, уверенно неверные первыми", async () => {
     const { app } = setup();
     const session = (await (await app.request("/api/review")).json()) as ReviewSessionResponse;

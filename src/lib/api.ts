@@ -190,8 +190,13 @@ export type ReviewSessionResponse = {
   lectures: number;
 };
 
-/** `POST /api/review/answer`. Для open нужна `grade`. */
-export type ReviewAnswerRequest = { card: string; answer: number | string; grade?: Grade };
+/** `POST /api/review/answer`. Для open нужна `grade`; `confidence` — выбранная до ответа уверенность. */
+export type ReviewAnswerRequest = {
+  card: string;
+  answer: number | string;
+  grade?: Grade;
+  confidence?: "sure" | "unsure" | "guess";
+};
 export type ReviewAnswerResponse = { result: Grade; due: string; days: number };
 
 /** `GET /api/lectures` */
@@ -300,6 +305,18 @@ export type WeakSpot = {
   overdueDays?: number;
 };
 
+/** Калибровка: насколько уверенность совпадает с правильностью. */
+export type CalibrationBucket = {
+  confidence: "sure" | "unsure" | "guess";
+  /** Проверенные ответы с этой уверенностью (без ждущих проверки). */
+  answers: number;
+  correct: number;
+  partial: number;
+  wrong: number;
+  /** Доля верных, частично = половина: 0…1; null — ответов нет. */
+  share: number | null;
+};
+
 export type StatsResponse = {
   /** Сегодня, локальная дата YYYY-MM-DD. */
   today: string;
@@ -319,6 +336,11 @@ export type StatsResponse = {
       subtopics: { id: string; title: string; tally: AnswerTally }[];
     }[];
   };
+  /**
+   * По квизам и повторению (курсы и лекции). Старые ответы повторения, где уверенность
+   * не спрашивали, не учитываются — их число в `excluded`.
+   */
+  calibration: { buckets: CalibrationBucket[]; excluded: number };
   weak: {
     /** Ответил «уверен», но неверно, и с тех пор не ответил верно. */
     sureWrong: WeakSpot[];

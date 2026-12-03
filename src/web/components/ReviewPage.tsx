@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { lecturesHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
 import type { ReviewCard } from "../../lib/api.ts";
-import type { Grade } from "../../schema/index.ts";
+import type { Confidence, Grade } from "../../schema/index.ts";
 import { useTitle } from "../lib/use-title.ts";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
@@ -23,6 +23,14 @@ const GRADES: { grade: Grade; label: string; key: string; className: string }[] 
   { grade: "partial", label: "Частично", key: "2", className: "border-warn/50 hover:bg-warn-soft" },
   { grade: "correct", label: "Помнил", key: "3", className: "border-ok/50 hover:bg-ok-soft" },
 ];
+
+/** Уверенность выбирается до ответа (как в квизе) — для калибровки на странице статистики. */
+const CONFIDENCE: { value: Confidence; label: string; key: string }[] = [
+  { value: "sure", label: "Уверен", key: "1" },
+  { value: "unsure", label: "Не уверен", key: "2" },
+  { value: "guess", label: "Угадал", key: "3" },
+];
+const LETTERS = "ABCDEF";
 
 const obsidianHref = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
 
@@ -164,11 +172,11 @@ function CardView({
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
 
-  const submit = async (answer: number | string, grade?: Grade) => {
+  const submit: Submit = async (answer, grade, confidence) => {
     setSending(true);
     setError(undefined);
     try {
-      return await api.answerReview({ card: card.id, answer, grade });
+      return await api.answerReview({ card: card.id, answer, grade, confidence });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -196,7 +204,70 @@ function CardView({
   );
 }
 
-type Submit = (answer: number | string, grade?: Grade) => Promise<{ result: Grade; days: number } | undefined>;
+type Submit = (
+  answer: number | string,
+  grade?: Grade,
+  confidence?: Confidence,
+) => Promise<{ result: Grade; days: number } | undefined>;
+
+/**
+ * Клавиши вне полей ввода и без модификаторов. Обработчик получает `e.code` (буквы работают
+ * и в русской раскладке) и возвращает true, если клавиша обработана.
+ */
+function useKeys(enabled: boolean, onKey: (code: string) => boolean) {
+  const handler = useRef(onKey);
+  handler.current = onKey;
+  useEffect(() => {
+    if (!enabled) return;
+    const listener = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLInputElement) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (handler.current(e.code)) e.preventDefault();
+    };
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [enabled]);
+}
+
+const confidenceByCode = (code: string) => CONFIDENCE.find((c) => code === `Digit${c.key}`)?.value;
+
+/** Выбор уверенности до ответа: кнопки с клавишами 1–3. */
+function ConfidencePicker({
+  value,
+  onPick,
+  disabled,
+  label = "Уверенность:",
+  firstRef,
+}: {
+  value?: Confidence;
+  onPick: (c: Confidence) => void;
+  disabled?: boolean;
+  label?: string;
+  firstRef?: RefObject<HTMLButtonElement | null>;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+      {label}
+      {CONFIDENCE.map((c, i) => (
+        <button
+          key={c.value}
+          ref={i === 0 ? firstRef : undefined}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value === c.value}
+          onClick={() => onPick(c.value)}
+          className={cn(
+            "rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-text transition-colors hover:border-muted focus-visible:border-accent focus-visible:outline-none disabled:opacity-50",
+            value === c.value && "border-text bg-text text-surface hover:border-text",
+          )}
+        >
+          {c.label}{" "}
+          <span className={cn("ml-0.5 text-xs", value === c.value ? "opacity-70" : "text-muted")}>{c.key}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function McqCard({
   card,
@@ -211,11 +282,36 @@ function McqCard({
 }) {
   const q = card.question as Extract<ReviewCard["question"], { type: "mcq" }>;
   const [chosen, setChosen] = useState<number>();
+  const [confidence, setConfidence] = useState<Confidence>();
   const [res, setRes] = useState<{ result: Grade; days: number }>();
   const next = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (res) next.current?.focus();
   }, [res]);
+
+  // Ответ уходит, когда выбраны и вариант, и уверенность — в любом порядке.
+  const pick = async (option?: number, conf?: Confidence) => {
+    if (res || sending) return;
+    if (option !== undefined) setChosen(option);
+    if (conf) setConfidence(conf);
+    const o = option ?? chosen;
+    const c = conf ?? confidence;
+    if (o === undefined || !c) return;
+    const r = await submit(o, undefined, c);
+    if (r) setRes(r);
+  };
+
+  useKeys(!res, (code) => {
+    const conf = confidenceByCode(code);
+    if (conf) {
+      pick(undefined, conf);
+      return true;
+    }
+    const i = code.startsWith("Key") ? LETTERS.indexOf(code.slice(3)) : -1;
+    if (i < 0 || i >= q.options.length) return false;
+    pick(i);
+    return true;
+  });
 
   return (
     <>
@@ -226,22 +322,27 @@ function McqCard({
             key={i}
             type="button"
             disabled={sending || res !== undefined}
-            onClick={async () => {
-              setChosen(i);
-              const r = await submit(i);
-              if (r) setRes(r);
-            }}
+            onClick={() => pick(i)}
             className={cn(
-              "rounded-lg border border-line px-4 py-2.5 text-left text-[15px] hover:border-accent disabled:hover:border-line",
+              "flex items-start gap-3 rounded-lg border border-line px-4 py-2.5 text-left text-[15px] hover:border-accent disabled:hover:border-line",
+              !res && i === chosen && "border-accent bg-accent-soft",
               res && i === q.answer && "border-ok bg-ok-soft disabled:hover:border-ok",
               res && i === chosen && i !== q.answer && "border-bad bg-bad-soft disabled:hover:border-bad",
             )}
           >
-            <Markdown>{o}</Markdown>
+            <span className="mt-[3px] text-xs font-semibold text-muted">{LETTERS[i] ?? i + 1}</span>
+            <Markdown className="min-w-0 flex-1">{o}</Markdown>
           </button>
         ))}
       </div>
-      {res && (
+      {!res ? (
+        <>
+          <ConfidencePicker value={confidence} onPick={(c) => pick(undefined, c)} disabled={sending} />
+          <p className="mt-2 text-xs text-muted">
+            Вариант (A–{LETTERS[q.options.length - 1]}) и уверенность (1–3) — в любом порядке.
+          </p>
+        </>
+      ) : (
         <>
           <div className="mt-4 rounded-lg bg-surface-2 px-4 py-3 text-[15px]">
             <Markdown>{q.explain}</Markdown>
@@ -274,27 +375,31 @@ function OpenCard({
   const q = card.question as Extract<ReviewCard["question"], { type: "open" }>;
   const status = useAgentStatus();
   const [text, setText] = useState("");
-  const [shown, setShown] = useState(false);
+  // Выбор уверенности и открывает эталон.
+  const [confidence, setConfidence] = useState<Confidence>();
+  const shown = confidence !== undefined;
   const check = useAgentJob({ kinds: ["check"] });
   const verdict = check.job?.status === "done" && check.job.result ? parseCheck(check.job.result) : undefined;
   const input = useRef<HTMLTextAreaElement>(null);
+  const firstConfidence = useRef<HTMLButtonElement>(null);
   useEffect(() => input.current?.focus(), []);
 
+  const answer = text.trim() || "(без ответа)";
   const grade = async (g: Grade) => {
-    const r = await submit(text.trim() || "(без ответа)", g);
+    const r = await submit(answer, g, confidence);
     if (r) onNext(r.result, r.days);
   };
 
-  // 1/2/3 — оценка после показа ответа.
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
-      const g = GRADES.find((x) => x.key === e.key);
-      if (g) grade(g.grade);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+  // До эталона 1/2/3 — уверенность, после — самооценка.
+  useKeys(true, (code) => {
+    if (!shown) {
+      const c = confidenceByCode(code);
+      if (c) setConfidence(c);
+      return c !== undefined;
+    }
+    const g = GRADES.find((x) => code === `Digit${x.key}`);
+    if (g && !sending) grade(g.grade);
+    return g !== undefined;
   });
 
   return (
@@ -308,25 +413,27 @@ function OpenCard({
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-            setShown(true);
+            // Дальше — уверенность клавишами 1–3 (фокус уходит из поля).
+            firstConfidence.current?.focus();
           }
         }}
         className="mt-4 block min-h-[96px] w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-2.5 text-[15px] focus:border-accent focus:outline-none disabled:opacity-80"
       />
       {!shown ? (
-        <div className="mt-3 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShown(true)}
-            className="rounded-lg bg-accent px-4 py-2 font-semibold text-white"
-          >
-            Показать ответ
-          </button>
-          <span className="text-xs text-muted">⌘+Enter</span>
-        </div>
+        <>
+          <ConfidencePicker
+            label="Показать ответ — насколько уверен?"
+            onPick={setConfidence}
+            firstRef={firstConfidence}
+          />
+          <p className="mt-2 text-xs text-muted">⌘+Enter, затем 1–3</p>
+        </>
       ) : (
         <>
-          <div className="mt-4 rounded-r-lg border-l-[3px] border-ok bg-ok-soft px-4 py-3 text-[15px]">
+          <div className="mt-2 text-xs text-muted">
+            Ты отметил: {CONFIDENCE.find((c) => c.value === confidence)?.label.toLowerCase()}
+          </div>
+          <div className="mt-3 rounded-r-lg border-l-[3px] border-ok bg-ok-soft px-4 py-3 text-[15px]">
             <div className="mb-1 text-xs font-semibold tracking-wider text-ok uppercase">Эталон</div>
             <Markdown>{q.reference}</Markdown>
             <ul className="mt-2 list-disc pl-5 text-sm text-muted">
