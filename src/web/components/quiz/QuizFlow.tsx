@@ -101,7 +101,21 @@ function QuizScreen({
   onCancel: () => void;
   onSubmitted: (p: Progress) => void;
 }) {
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // Черновик ответов живёт в localStorage: переход к слайдам или перезагрузка его не теряют.
+  const draftKey = `quiz-draft:${courseId}:${step.subtopic}/${step.id}`;
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(draftKey) ?? "{}") as Record<string, Draft>;
+      // Шаг могли перегенерировать: берём только ответы на вопросы, которые есть сейчас.
+      const ids = new Set(step.quiz.map((q) => q.id));
+      return Object.fromEntries(Object.entries(saved).filter(([id]) => ids.has(id)));
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    if (Object.keys(drafts).length) localStorage.setItem(draftKey, JSON.stringify(drafts));
+  }, [draftKey, drafts]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -120,7 +134,9 @@ function QuizScreen({
         const d = drafts[q.id] ?? {};
         return { question: q.id, answer: d.answer ?? "", confidence: d.confidence ?? "guess" };
       });
-      onSubmitted(await api.submitQuiz(courseId, step.subtopic, step.id, { answers }));
+      const p = await api.submitQuiz(courseId, step.subtopic, step.id, { answers });
+      localStorage.removeItem(draftKey);
+      onSubmitted(p);
     } catch (e) {
       setError((e as Error).message);
       setSending(false);
