@@ -40,7 +40,7 @@ export function Outline({
       )}
     >
       {/* Фиксированная ширина: при сворачивании колонка сужается, а текст не переносится. */}
-      <div className="w-[280px] px-4">
+      <div className="w-[268px] pr-2 pl-4">
         <h3 className="mb-1 text-[15px] leading-snug font-[650]">{subtopic.title}</h3>
         <div className="mb-[18px] text-[13px] text-muted">
           {course.title} · {n} {plural(n, ["шаг", "шага", "шагов"])} · этот ~{estMinutes} мин
@@ -56,7 +56,7 @@ export function Outline({
                 {status === "now" && <SlidesMini slide={slide} count={slideCount} inQuiz={inQuiz} />}
               </>
             );
-            const cls = "grid grid-cols-[26px_1fr] items-start gap-2 rounded-lg p-2 text-sm leading-[1.4]";
+            const cls = "grid grid-cols-[26px_1fr] items-start gap-2.5 rounded-lg px-3 py-2.5 text-sm leading-[1.4]";
             return (
               <li key={s.id}>
                 {status === "done" || status === "open" ? (
