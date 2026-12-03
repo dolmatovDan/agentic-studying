@@ -1,4 +1,4 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -6,6 +6,7 @@ import type { AgentJob } from "../lib/api.ts";
 import { Course, Progress, Step } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { JobManager, type RunSpec } from "./agent/jobs.ts";
+import { buildMistakePrompt, mistakeItems, parseMistake } from "./agent/mistake.ts";
 import { createApp } from "./app.ts";
 
 let tmp: string;
@@ -255,5 +256,103 @@ describe("автопроверка квиза (grade)", () => {
     expect((await post("/api/agent/jobs", { kind: "grade", course: "solana", step: "program-types/02" })).status).toBe(
       422,
     );
+  });
+});
+
+describe("разбор ошибки «уверен, но ошибся» (mistake)", () => {
+  const stepFile = (id: string) =>
+    Step.parse(JSON.parse(readFileSync(join(tmp, "solana", "program-types", `${id}.json`), "utf8")));
+  const post = (app: ReturnType<typeof setup>["app"], path: string, body: object) =>
+    app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("берёт только последнюю попытку «уверен + неверно» без разбора; промпт и разбор ответа", () => {
+    const step = stepFile("01");
+    const p = readProgress();
+    const items = mistakeItems(p, step);
+    // q1 — mcq, уверен и неверно; q2 — partial, не трогаем.
+    expect(items.map((i) => [i.attempt, i.question.id, i.answer])).toEqual([[0, "q1", 0]]);
+    const withNote = {
+      ...p,
+      attempts: p.attempts.map((a, i) => (i === 0 ? { ...a, mistake: { text: "x", at: a.at } } : a)),
+    };
+    expect(mistakeItems(withNote, step)).toEqual([]);
+
+    const prompt = buildMistakePrompt(step, items);
+    expect(prompt).toContain(`Шаг «${step.title}» — цель: ${step.goal}`);
+    expect(prompt).toContain(`### 1. ${step.slides[0]?.title}`);
+    expect(prompt).toContain("A. Состояние программы — выбрал ученик");
+    expect(prompt).toContain("B. Исполняемый код (или ссылка на него) — верный");
+    expect(prompt).toContain("## Ответ N");
+
+    expect(parseMistake("## Ответ 1\nТы думаешь, что программа хранит данные.\n", items)).toEqual([
+      { attempt: 0, text: "Ты думаешь, что программа хранит данные." },
+    ]);
+    // один ответ без заголовка — весь текст
+    expect(parseMistake("Просто разбор.", items)).toEqual([{ attempt: 0, text: "Просто разбор." }]);
+    expect(() => parseMistake("## Ответ 1\n\n## Ответ 2\nчто-то", items)).toThrow(/ответ 1/);
+  });
+
+  it("пишет разбор в попытку; повторный запуск — 422", async () => {
+    const { jobs, app, specs } = setup(async () => "## Ответ 1\nТы спутал **код** и состояние.");
+    const res = await post(app, "/api/agent/jobs", { kind: "mistake", course: "solana", step: "program-types/01" });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(jobs.get(job.id)?.status).toBe("done");
+    expect(specs[0]).toMatchObject({ mode: "answer", effort: "low" });
+
+    const after = readProgress();
+    expect(after.attempts[0]?.mistake?.text).toBe("Ты спутал **код** и состояние.");
+    expect(after.attempts[1]?.mistake).toBeUndefined();
+
+    const again = await post(app, "/api/agent/jobs", { kind: "mistake", course: "solana", step: "program-types/01" });
+    expect(again.status).toBe(422);
+  });
+
+  it("не перезаписывает разбор, появившийся, пока агент работал", async () => {
+    const file = join(tmp, "solana", "progress.json");
+    const { jobs, app } = setup(async () => {
+      const p = JSON.parse(readFileSync(file, "utf8"));
+      p.attempts[0].mistake = { text: "Старый разбор", at: "2026-12-02T10:00:00Z" };
+      writeFileSync(file, JSON.stringify(p));
+      return "## Ответ 1\nНовый разбор";
+    });
+    const res = await post(app, "/api/agent/jobs", { kind: "mistake", course: "solana", step: "program-types/01" });
+    await jobs.settled(((await res.json()) as AgentJob).id);
+    expect(readProgress().attempts[0]?.mistake?.text).toBe("Старый разбор");
+  });
+
+  it("open «уверен» попадает в разбор только после проверки grade, с её вердиктом", async () => {
+    const { jobs, app, specs } = setup(async (spec) =>
+      spec.prompt.startsWith("Проверь")
+        ? ["## Ответ 1", "ВЕРДИКТ: wrong", "КРИТЕРИИ: нет", "Перепутал владельца."].join("\n")
+        : "## Ответ 1\nРазбор open.",
+    );
+    const sub = await post(app, "/api/courses/solana/progress/steps/program-types/01/quiz", {
+      answers: [
+        { question: "q1", answer: 1, confidence: "sure" },
+        { question: "q2", answer: "пользователь владеет аккаунтом", confidence: "sure" },
+      ],
+    });
+    expect(sub.status).toBe(200);
+    // пока open не проверен — разбирать нечего (mcq теперь верный)
+    expect(
+      (await post(app, "/api/agent/jobs", { kind: "mistake", course: "solana", step: "program-types/01" })).status,
+    ).toBe(422);
+
+    const g = await post(app, "/api/agent/jobs", { kind: "grade", course: "solana", step: "program-types/01" });
+    await jobs.settled(((await g.json()) as AgentJob).id);
+    const m = await post(app, "/api/agent/jobs", { kind: "mistake", course: "solana", step: "program-types/01" });
+    expect(m.status).toBe(202);
+    await jobs.settled(((await m.json()) as AgentJob).id);
+
+    expect(specs[1]?.prompt).toContain("> пользователь владеет аккаунтом");
+    expect(specs[1]?.prompt).toContain("> Перепутал владельца.");
+    const last = readProgress().attempts.at(-1);
+    expect(last).toMatchObject({ result: "wrong", mistake: { text: "Разбор open." } });
   });
 });
