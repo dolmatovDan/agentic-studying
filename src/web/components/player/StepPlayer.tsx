@@ -118,7 +118,7 @@ function Player({
   const [progress, setProgress] = useState(initialProgress);
   const [slide, setSlide] = useState(() => resumeSlide(initialProgress, key, total));
   const [view, setView] = useState<"slides" | "quiz">(initialView);
-  useTitle(view === "quiz" ? `Квиз: ${step.title}` : step.title, course.title);
+  useTitle(course.title, view === "quiz" ? `Квиз: ${step.title}` : step.title);
   // Экран — в адресе (`…/quiz`): перезагрузка возвращает туда же. replaceState не плодит историю.
   useEffect(() => {
     const base = stepHref(courseId, at.subtopic, at.step);
