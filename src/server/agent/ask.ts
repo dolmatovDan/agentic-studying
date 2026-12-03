@@ -16,6 +16,7 @@ export type AskContext = {
   text: string;
   /** Фрагмент слайда, который ученик выделил. */
   quote?: string;
+  quoteFrom?: "slide" | "answer";
   /** Абсолютные пути к картинкам, которые приложил ученик. */
   images?: string[];
   progress: Progress;
@@ -73,7 +74,9 @@ export function buildAskPrompt(c: AskContext): string {
   if (c.quote?.trim()) {
     out.push(
       "",
-      "Ученик выделил на слайде этот фрагмент и спрашивает именно про него:",
+      c.quoteFrom === "answer"
+        ? "Ученик процитировал фрагмент твоего прошлого ответа (см. «Раньше по этому шагу…») и спрашивает именно про него:"
+        : "Ученик выделил на слайде этот фрагмент и спрашивает именно про него:",
       ...c.quote
         .trim()
         .split("\n")

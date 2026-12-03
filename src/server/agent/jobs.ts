@@ -48,6 +48,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     slide: z.number().int().min(0).optional(),
     text: Text(2000),
     quote: Text(2000).optional(),
+    quoteFrom: z.enum(["slide", "answer"]).optional(),
     images: z.array(AttachmentName).max(MAX_IMAGES).optional(),
   }),
   z.strictObject({ kind: z.literal("notes"), course: Slug, step: StepKey }),

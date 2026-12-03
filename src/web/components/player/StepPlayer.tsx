@@ -13,7 +13,7 @@ import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
 import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
-import { SelectionAsk, selectedTextIn } from "./SelectionAsk.tsx";
+import { type QuoteArea, type QuoteFrom, SelectionAsk, selectedQuote } from "./SelectionAsk.tsx";
 import { SidePanel } from "./SidePanel.tsx";
 import { SlideQuestions } from "./SlideQuestions.tsx";
 import { Topbar } from "./Topbar.tsx";
@@ -200,14 +200,20 @@ function Player({
     requestAnimationFrame(() => askRef.current?.focus({ preventScroll: true }));
   }, []);
   // Цитата из слайда для вопроса: выделил текст → «?» (или Q / Shift+Q).
-  const [quote, setQuote] = useState<string>();
+  const [quote, setQuote] = useState<{ text: string; from: QuoteFrom }>();
   const askAbout = useCallback(
-    (q: string) => {
-      setQuote(q);
+    (text: string, from: QuoteFrom) => {
+      setQuote({ text, from });
       focusAsk();
     },
     [focusAsk],
   );
+  // Цитировать можно со слайда и из ответов в панели вопросов.
+  const chatRef = useRef<HTMLDivElement>(null);
+  const quoteAreas = useRef<QuoteArea[]>([
+    { ref: stageRef, from: "slide" },
+    { ref: chatRef, from: "answer" },
+  ]).current;
   // biome-ignore lint/correctness/useExhaustiveDependencies: цитата относится к слайду
   useEffect(() => setQuote(undefined), [slide, view]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: фокус в поле при открытии вкладки и смене слайда
@@ -234,9 +240,9 @@ function Player({
       else if (e.key === "ArrowLeft") prev();
       else if (e.code === "KeyO") toggleOutline();
       else if (e.code === "KeyQ" && view === "slides") {
-        const sel = selectedTextIn(stageRef.current);
+        const sel = selectedQuote(quoteAreas);
         if (sel) {
-          askAbout(sel);
+          askAbout(sel.text, sel.from);
           window.getSelection()?.removeAllRanges();
         } else if (e.shiftKey) focusAsk();
         else toggleSide();
@@ -245,7 +251,7 @@ function Player({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, toggleOutline, toggleSide, askAbout, focusAsk, view]);
+  }, [next, prev, toggleOutline, toggleSide, askAbout, focusAsk, quoteAreas, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
@@ -328,13 +334,14 @@ function Player({
               onClose={() => setSide(false)}
               inputRef={askRef}
               quote={quote}
+              listRef={chatRef}
               onClearQuote={() => setQuote(undefined)}
             />
           </SidePanel>
         ) : (
           <div />
         )}
-        {view === "slides" && <SelectionAsk containerRef={stageRef} onAsk={askAbout} />}
+        {view === "slides" && <SelectionAsk areas={quoteAreas} onAsk={askAbout} />}
         <Dock
           view={view}
           slide={slide}

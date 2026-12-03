@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { type useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
 import type { AgentJob } from "../../../lib/api.ts";
@@ -20,6 +20,7 @@ export function SlideQuestions({
   inputRef,
   quote,
   onClearQuote,
+  listRef,
 }: {
   courseId: string;
   step: Step;
@@ -31,8 +32,10 @@ export function SlideQuestions({
   onClose: () => void;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   /** Выделенный на слайде фрагмент, к которому относится вопрос. */
-  quote?: string;
+  quote?: { text: string; from: "slide" | "answer" };
   onClearQuote: () => void;
+  /** Список вопросов и ответов: из него тоже можно цитировать. */
+  listRef: RefObject<HTMLDivElement | null>;
 }) {
   const key = `${step.subtopic}/${step.id}`;
   const status = useAgentStatus();
@@ -74,10 +77,19 @@ export function SlideQuestions({
     setError(undefined);
     try {
       if (status?.configured) {
-        await agent.start({ kind: "ask", course: courseId, step: key, slide, text: t, quote, images: imgs });
+        await agent.start({
+          kind: "ask",
+          course: courseId,
+          step: key,
+          slide,
+          text: t,
+          quote: quote?.text,
+          quoteFrom: quote?.from,
+          images: imgs,
+        });
         await refresh(); // вопрос уже записан сервером — показываем его сразу
       } else {
-        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t, quote, images: imgs }));
+        onProgress(await api.askQuestion(courseId, { step: key, slide, text: t, quote: quote?.text, images: imgs }));
       }
       setText("");
       setImages([]);
@@ -99,7 +111,6 @@ export function SlideQuestions({
   }, [slide]);
 
   // Новый вопрос или ответ — прокрутка к началу последнего вопроса.
-  const listRef = useRef<HTMLDivElement>(null);
   const lastAnswer = items.at(-1)?.q.answer;
   // biome-ignore lint/correctness/useExhaustiveDependencies: прокрутка при новых вопросах и ответах
   useEffect(() => {
@@ -144,7 +155,7 @@ export function SlideQuestions({
             send();
           }}
         >
-          {quote && <Quote text={quote} onRemove={onClearQuote} />}
+          {quote && <Quote text={quote.text} onRemove={onClearQuote} />}
           {(images.length > 0 || uploading > 0) && (
             <Thumbs
               course={courseId}
@@ -156,7 +167,11 @@ export function SlideQuestions({
           <textarea
             ref={inputRef}
             className="block min-h-[64px] w-full resize-y rounded-lg border-[1.5px] border-line bg-surface px-3.5 py-2.5 text-[15px] placeholder:text-muted/70 focus:border-accent focus:outline-none"
-            placeholder={quote ? "Что непонятно в этом фрагменте?" : "Что непонятно на этом слайде?"}
+            placeholder={
+              quote
+                ? `Что непонятно в этом ${quote.from === "answer" ? "ответе" : "фрагменте"}?`
+                : "Что непонятно на этом слайде?"
+            }
             aria-label="Вопрос по слайду"
             value={text}
             onChange={(e) => setText(e.target.value)}

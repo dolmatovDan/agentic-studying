@@ -68,6 +68,16 @@ describe("вопрос по слайду", () => {
     });
   });
 
+  it("цитата из прошлого ответа помечена как цитата ответа", async () => {
+    const { jobs, ask, specs } = setup(async () => "Ответ.");
+    const job = (await (
+      await ask({ text: "А это почему?", quote: "loader хранит код", quoteFrom: "answer" })
+    ).json()) as AgentJob;
+    await jobs.settled(job.id);
+    expect(specs[0]?.prompt).toContain("процитировал фрагмент твоего прошлого ответа");
+    expect(specs[0]?.prompt).toContain("> loader хранит код");
+  });
+
   it("картинка: загрузка, отдача, путь в промпте; чужие имена и типы отклоняются", async () => {
     const { jobs, ask, specs, app } = setup(async () => "Ответ.");
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

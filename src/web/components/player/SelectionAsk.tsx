@@ -24,26 +24,38 @@ function selectionEnd(): { x: number; y: number } | undefined {
   return { x: rect.right, y: rect.bottom };
 }
 
+export type QuoteFrom = "slide" | "answer";
+export type QuoteArea = { ref: RefObject<HTMLElement | null>; from: QuoteFrom };
+
+/** Выделение в одной из областей: текст и откуда он. */
+export function selectedQuote(areas: QuoteArea[]): { text: string; from: QuoteFrom } | undefined {
+  for (const a of areas) {
+    const text = selectedTextIn(a.ref.current);
+    if (text) return { text, from: a.from };
+  }
+  return undefined;
+}
+
 /**
- * Маленькая кнопка «?» у конца выделенного на слайде текста.
- * Нажатие передаёт цитату в панель вопросов.
+ * Маленькая кнопка «?» у конца выделенного текста — на слайде или в ответах панели.
+ * Нажатие передаёт цитату в поле вопроса.
  */
 export function SelectionAsk({
-  containerRef,
+  areas,
   onAsk,
 }: {
-  containerRef: RefObject<HTMLElement | null>;
-  onAsk: (quote: string) => void;
+  areas: QuoteArea[];
+  onAsk: (quote: string, from: QuoteFrom) => void;
 }) {
-  const [at, setAt] = useState<{ x: number; y: number; text: string }>();
+  const [at, setAt] = useState<{ x: number; y: number; text: string; from: QuoteFrom }>();
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: области — стабильные ref-ы
   useEffect(() => {
-    const el = containerRef.current;
     let pointer: { x: number; y: number } | undefined;
     const show = () => {
-      const text = selectedTextIn(el);
+      const q = selectedQuote(areas);
       const p = pointer ?? selectionEnd();
-      setAt(text && p ? { ...p, text } : undefined);
+      setAt(q && p ? { ...p, ...q } : undefined);
     };
     // Мышь: кнопка там, где отпустили. Клавиатура (Shift+стрелки): у конца выделения.
     const onUp = (e: MouseEvent) => {
@@ -57,20 +69,21 @@ export function SelectionAsk({
       }
     };
     const onChange = () => {
-      if (!selectedTextIn(el)) setAt(undefined);
+      if (!selectedQuote(areas)) setAt(undefined);
     };
     const hide = () => setAt(undefined);
     document.addEventListener("mouseup", onUp);
     document.addEventListener("keyup", onKeyUp);
     document.addEventListener("selectionchange", onChange);
-    el?.addEventListener("scroll", hide, { passive: true });
+    // Прокрутка любой области (capture ловит scroll вложенных элементов) прячет кнопку.
+    document.addEventListener("scroll", hide, { passive: true, capture: true });
     return () => {
       document.removeEventListener("mouseup", onUp);
       document.removeEventListener("keyup", onKeyUp);
       document.removeEventListener("selectionchange", onChange);
-      el?.removeEventListener("scroll", hide);
+      document.removeEventListener("scroll", hide, { capture: true });
     };
-  }, [containerRef]);
+  }, []);
 
   if (!at) return null;
   return (
@@ -79,7 +92,7 @@ export function SelectionAsk({
       // mousedown не должен снимать выделение до клика
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        onAsk(at.text);
+        onAsk(at.text, at.from);
         window.getSelection()?.removeAllRanges();
         setAt(undefined);
       }}

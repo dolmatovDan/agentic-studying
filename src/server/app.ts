@@ -607,6 +607,7 @@ export function createApp({
         slide: body.slide,
         text: body.text,
         quote: body.quote,
+        quoteFrom: body.quoteFrom,
         images: body.images?.map((n) => join(attachmentsDir(learningDir, body.course), n)),
         progress,
       });
