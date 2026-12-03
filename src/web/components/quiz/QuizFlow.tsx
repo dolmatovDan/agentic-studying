@@ -4,6 +4,7 @@ import { api } from "../../lib/api.ts";
 import { useAgentJob, useAgentStatus } from "../../lib/use-agent-job.ts";
 import { cn } from "../../lib/utils.ts";
 import { AgentJobPanel } from "../AgentJobPanel.tsx";
+import { CardMark } from "../CardMark.tsx";
 import { Markdown } from "../content/Markdown.tsx";
 import { hasAttempts, lastAttempts, plural, type ReviewedQuestion, summarize } from "./quiz-data.ts";
 
@@ -309,7 +310,16 @@ function ReviewScreen({
         </QuestionBlock>
       ))}
 
-      <LearnerQuestions progress={progress} step={step} asking={asking} justAsked={justAsked} />
+      <ExplainYourself courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
+
+      <LearnerQuestions
+        courseId={courseId}
+        progress={progress}
+        step={step}
+        onProgress={onProgress}
+        asking={asking}
+        justAsked={justAsked}
+      />
       <AskQuestion
         courseId={courseId}
         step={step}
@@ -522,14 +532,144 @@ function KonspektAgent({ courseId, step, initial }: { courseId: string; step: St
   );
 }
 
+/**
+ * «Объясни сам» (метод Фейнмана): ученик объясняет главную идею шага своими словами, агент
+ * отвечает, что верно и где пробелы, и делает карточки повторения на пробелы.
+ */
+function ExplainYourself({
+  courseId,
+  step,
+  progress,
+  onProgress,
+}: {
+  courseId: string;
+  step: Step;
+  progress: Progress;
+  onProgress: (p: Progress) => void;
+}) {
+  const key = `${step.subtopic}/${step.id}`;
+  const status = useAgentStatus();
+  const saved = progress.explanations[key];
+  const refresh = async () => onProgress((await api.course(courseId)).progress);
+  const agent = useAgentJob({ course: courseId, kinds: ["explain"], onDone: refresh });
+  const [editing, setEditing] = useState(false);
+  // Без отзыва (агент не ответил) — подставляем прошлый текст, с отзывом — объяснять заново с чистого листа.
+  const [text, setText] = useState(saved && !saved.feedback ? saved.text : "");
+  const [prompts, setPrompts] = useState<Record<string, string>>({});
+  // Новое объяснение или отзыв пришли — форма закрывается (при ошибке запуска текст остаётся).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: только при смене сохранённого объяснения
+  useEffect(() => {
+    if (!saved) return;
+    setEditing(false);
+    setText(saved.feedback ? "" : saved.text);
+  }, [saved?.at, saved?.feedback?.at]);
+
+  const cardIds = saved?.cards ?? [];
+  const cardsKey = cardIds.join(",");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: перечитываем при смене набора карточек
+  useEffect(() => {
+    if (!cardIds.length) return;
+    api.cards(courseId).then(
+      (c) => setPrompts(Object.fromEntries(c.cards.map((x) => [x.id, x.question.prompt]))),
+      () => {},
+    );
+  }, [courseId, cardsKey]);
+
+  if (!status?.configured && !saved) return null;
+  const running = agent.running;
+  const showForm = status?.configured && (!saved || editing || !saved.feedback) && !running;
+
+  const send = async () => {
+    const t = text.trim();
+    if (t.length < 2) return;
+    await agent.start({ kind: "explain", course: courseId, step: key, text: t });
+    await refresh(); // объяснение сервер сохранил до ответа агента
+  };
+
+  return (
+    <div className="mt-[26px] border-t border-line pt-5">
+      <h3 className="mb-1 text-[1.05em] font-semibold">Объясни главную идею шага своими словами</h3>
+      <p className="mb-2.5 text-[15px] text-muted">
+        Как будто рассказываешь другу без слайдов. Агент скажет, что верно и где пробелы, а пробелы вернутся в
+        повторении.
+      </p>
+
+      {saved && !(editing && !running) && (
+        <>
+          <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-[15px] whitespace-pre-wrap">{saved.text}</div>
+          {saved.feedback ? (
+            <>
+              <Ref kind="ok">
+                <b>Верно:</b>
+                <Markdown>{saved.feedback.correct}</Markdown>
+              </Ref>
+              <Ref kind="explain">
+                <b>Пробелы:</b>
+                <Markdown>{saved.feedback.gaps}</Markdown>
+              </Ref>
+              {cardIds.map((id) => (
+                <div key={id} className="mt-2 text-[14px]">
+                  {prompts[id] && <Markdown className="text-muted [&_p]:m-0">{prompts[id]}</Markdown>}
+                  <CardMark courseId={courseId} card={id} onProgress={onProgress} />
+                </div>
+              ))}
+            </>
+          ) : (
+            !running && (
+              <div className="mt-1.5 text-sm text-warn">● Отзыва нет — агент не ответил. Отправь ещё раз.</div>
+            )
+          )}
+        </>
+      )}
+
+      {agent.job && agent.job.status !== "done" && (
+        <div className="mt-3">
+          <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />
+        </div>
+      )}
+
+      {showForm ? (
+        <>
+          <textarea
+            className={cn(textareaClass, "mt-3")}
+            placeholder="Главная идея шага в том, что…"
+            aria-label="Объяснение шага своими словами"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <div className="mt-2 flex items-center justify-end gap-3">
+            {editing && <SecondaryButton onClick={() => setEditing(false)}>Отмена</SecondaryButton>}
+            <SecondaryButton onClick={send} disabled={text.trim().length < 2}>
+              Проверить объяснение
+            </SecondaryButton>
+          </div>
+        </>
+      ) : (
+        saved?.feedback &&
+        !running &&
+        status?.configured && (
+          <div className="mt-3 flex justify-end">
+            <SecondaryButton onClick={() => setEditing(true)}>Объяснить заново</SecondaryButton>
+          </div>
+        )
+      )}
+      {agent.error && <ErrorNote>{agent.error}</ErrorNote>}
+    </div>
+  );
+}
+
 function LearnerQuestions({
+  courseId,
   progress,
   step,
+  onProgress,
   asking,
   justAsked,
 }: {
+  courseId: string;
   progress: Progress;
   step: Step;
+  onProgress: (p: Progress) => void;
   asking: boolean;
   justAsked?: string;
 }) {
@@ -565,6 +705,7 @@ function LearnerQuestions({
                 {asking ? "● Агент отвечает…" : "● Ответа пока нет — нажми «Проверить сейчас» вверху разбора"}
               </div>
             )}
+            {q.answer && q.card && <CardMark courseId={courseId} card={q.card} onProgress={onProgress} />}
           </div>
         ))}
       </div>

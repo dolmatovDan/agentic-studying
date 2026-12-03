@@ -15,6 +15,8 @@ const REASON: Record<string, string> = {
   wrong: "была ошибка",
   partial: "было частично",
   scheduled: "по графику",
+  question: "из твоего вопроса",
+  explanation: "пробел в объяснении",
   new: "новый",
 };
 
