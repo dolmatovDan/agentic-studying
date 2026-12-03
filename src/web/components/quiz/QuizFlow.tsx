@@ -247,10 +247,15 @@ function ReviewScreen({
   const items = lastAttempts(progress, step);
   const s = summarize(items);
   const status = useAgentStatus();
+  // Проверка закончилась и прогресс обновлён — можно разбирать ошибки «уверен, но ошибся» в open.
+  const [gradeSettled, setGradeSettled] = useState(false);
   const grade = useAgentJob({
     course: courseId,
     kinds: ["grade"],
-    onDone: async () => onProgress((await api.course(courseId)).progress),
+    onDone: async () => {
+      onProgress((await api.course(courseId)).progress);
+      setGradeSettled(true);
+    },
   });
   const started = useRef(false);
   // Непроверенные открытые ответы (сразу после отправки или оставшиеся с прошлого раза)
@@ -262,6 +267,24 @@ function ReviewScreen({
     grade.start({ kind: "grade", course: courseId, step: `${step.subtopic}/${step.id}` });
   }, [status?.configured, s.pending]);
   const grading = grade.running;
+  const mistake = useAgentJob({
+    course: courseId,
+    kinds: ["mistake"],
+    onDone: async () => onProgress((await api.course(courseId)).progress),
+  });
+  const mistakeStarted = useRef(false);
+  const unexplained = items.filter(
+    (i) => i.attempt?.confidence === "sure" && i.attempt.result === "wrong" && !i.attempt.mistake,
+  ).length;
+  // Open становится wrong только после проверки: ждём grade, чтобы разобрать всё одним запросом.
+  const gradeDone = s.pending === 0 || gradeSettled || (!!grade.error && !grade.job);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: один запуск на открытие разбора
+  useEffect(() => {
+    if (mistakeStarted.current || !status?.configured || !unexplained || grading || !gradeDone || mistake.job) return;
+    mistakeStarted.current = true;
+    mistake.start({ kind: "mistake", course: courseId, step: `${step.subtopic}/${step.id}` });
+  }, [status?.configured, unexplained, grading, gradeDone]);
+  const explaining = mistake.running;
   // Вопрос, заданный здесь: его ответ показываем раскрытым, остальные свёрнуты.
   const [justAsked, setJustAsked] = useState<string>();
   const [asking, setAsking] = useState(false);
@@ -284,6 +307,11 @@ function ReviewScreen({
           <AgentJobPanel job={grade.job} onCancel={grade.cancel} onDismiss={grade.dismiss} />
         </div>
       )}
+      {mistake.job && mistake.job.status !== "done" && (
+        <div className="mb-5">
+          <AgentJobPanel job={mistake.job} onCancel={mistake.cancel} onDismiss={mistake.dismiss} />
+        </div>
+      )}
       {!grading && <ReviewAgent courseId={courseId} step={step} progress={progress} onProgress={onProgress} />}
       <KonspektAgent courseId={courseId} step={step} initial={inKonspekt} />
 
@@ -296,7 +324,7 @@ function ReviewScreen({
           )}
           <Prompt n={qi + 1}>{item.question.prompt}</Prompt>
           {item.question.type === "mcq" ? (
-            <McqReview item={item} question={item.question} />
+            <McqReview item={item} question={item.question} explaining={explaining} />
           ) : (
             <OpenReview
               courseId={courseId}
@@ -304,6 +332,7 @@ function ReviewScreen({
               question={item.question}
               onProgress={onProgress}
               grading={grading}
+              explaining={explaining}
             />
           )}
         </QuestionBlock>
@@ -326,7 +355,15 @@ function ReviewScreen({
   );
 }
 
-function McqReview({ item, question }: { item: ReviewedQuestion; question: Extract<Question, { type: "mcq" }> }) {
+function McqReview({
+  item,
+  question,
+  explaining,
+}: {
+  item: ReviewedQuestion;
+  question: Extract<Question, { type: "mcq" }>;
+  explaining: boolean;
+}) {
   const a = item.attempt;
   if (!a) return <Verdict kind="pend">Нет ответа в последней попытке</Verdict>;
   const ok = a.result === "correct";
@@ -337,6 +374,7 @@ function McqReview({ item, question }: { item: ReviewedQuestion; question: Extra
         {!ok && a.confidence === "sure" && <span className="font-normal text-muted">· ты был уверен</span>}
         {ok && a.confidence === "guess" && <span className="font-normal text-muted">· угадал — стоит повторить</span>}
       </Verdict>
+      <MistakeNote attempt={a} explaining={explaining} />
       <div className="grid gap-2.5">
         {question.options.map((o, i) => (
           <Option
@@ -367,12 +405,14 @@ function OpenReview({
   question,
   onProgress,
   grading,
+  explaining,
 }: {
   courseId: string;
   item: ReviewedQuestion;
   question: Extract<Question, { type: "open" }>;
   onProgress: (p: Progress) => void;
   grading: boolean;
+  explaining: boolean;
 }) {
   const a = item.attempt;
   const saved = a?.selfRubric ?? [];
@@ -418,6 +458,7 @@ function OpenReview({
           <Markdown>{review.feedback}</Markdown>
         </Ref>
       )}
+      {a && <MistakeNote attempt={a} explaining={explaining} />}
       <Ref kind="ok">
         <b>Эталон:</b>
         <Markdown>{question.reference}</Markdown>
@@ -441,6 +482,20 @@ function OpenReview({
       {error && <ErrorNote>{error}</ErrorNote>}
     </>
   );
+}
+
+/** «Где ошибка в рассуждении»: персональный разбор ответа «уверен, но ошибся» (задача `mistake`). */
+function MistakeNote({ attempt, explaining }: { attempt: Attempt; explaining: boolean }) {
+  if (attempt.mistake) {
+    return (
+      <div className="mt-2 rounded-r-lg border-l-[3px] border-bad bg-bad-soft px-3.5 py-2.5 text-[15px] [&_p]:m-0">
+        <b>Где ошибка в рассуждении:</b>
+        <Markdown>{attempt.mistake.text}</Markdown>
+      </div>
+    );
+  }
+  if (!explaining || attempt.confidence !== "sure" || attempt.result !== "wrong") return null;
+  return <div className="mt-1 mb-2 text-sm text-bad">● Агент разбирает ошибку…</div>;
 }
 
 /** «Проверить сейчас»: разбор оставшихся ответов и вопросов агентом (скил /review) с экрана разбора. */
