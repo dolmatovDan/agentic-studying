@@ -30,6 +30,7 @@ import { buildAskPrompt } from "./agent/ask.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
 import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
 import { AgentJobRequestBody, describe, JobConflict, type JobManager } from "./agent/jobs.ts";
+import { buildMistakePrompt, mistakeItems, parseMistake } from "./agent/mistake.ts";
 import { buildNotesPrompt, KONSPEKT_FILE, konspektSteps, upsertKonspekt } from "./agent/notes.ts";
 import { AttachmentError, AttachmentName, attachmentsDir, CONTENT_TYPE, saveAttachment } from "./attachments.ts";
 import { emptyProgress, generatedSteps, listCourseIds, readJson, summarize } from "./courses.ts";
@@ -594,6 +595,34 @@ export function createApp({
           });
         };
         return c.json<AgentJob>(jobs.start(body, { prompt: buildGradePrompt(step, items), after }), 202);
+      }
+      if (body.kind === "mistake") {
+        const busy = jobs.busy(body);
+        if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
+        const [subtopic = "", stepId = ""] = body.step.split("/");
+        const step = await loadStep(body.course, subtopic, stepId);
+        const dir = courseDir(body.course);
+        const read = await readJson(join(dir, "progress.json"), Progress, "progress.json");
+        if (!read.ok) return fail(c, 422, { error: "нет прогресса по курсу" });
+        const items = mistakeItems(read.data, step);
+        if (!items.length) return fail(c, 422, { error: "нет ошибок «уверен, но ошибся» без разбора" });
+        const after = async ({ result }: { result: string }) => {
+          const notes = parseMistake(result, items);
+          const at = new Date().toISOString();
+          await updateProgress(dir, body.course, (p) => {
+            const attempts = [...p.attempts];
+            for (const n of notes) {
+              const a = attempts[n.attempt];
+              // Пишем только в ту же попытку и только если разбора ещё нет.
+              if (!a || a.question !== read.data.attempts[n.attempt]?.question || a.result !== "wrong" || a.mistake) {
+                continue;
+              }
+              attempts[n.attempt] = { ...a, mistake: { text: n.text, at } };
+            }
+            return { ...p, attempts };
+          });
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt: buildMistakePrompt(step, items), after }), 202);
       }
       if (body.kind === "check") {
         const card = await loadCard(body.card);

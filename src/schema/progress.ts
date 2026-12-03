@@ -44,6 +44,16 @@ export const Attempt = z.object({
   /** Пункты rubric, которые ученик отметил у себя сам. */
   selfRubric: z.array(z.number().int().min(0)).optional(),
   review: ClaudeReview.optional(),
+  /**
+   * Разбор ошибки «уверен, но ошибся» (задача агента `mistake`): где свернуло рассуждение
+   * и контрпример, который ломает заблуждение. Пишется один раз, не перезаписывается.
+   */
+  mistake: z
+    .object({
+      text: Markdown,
+      at: IsoDateTime,
+    })
+    .optional(),
 });
 
 /** Вопрос ученика по шагу. Ответ дописывает /review. */

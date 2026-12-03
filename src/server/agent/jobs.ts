@@ -65,6 +65,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("lecture-cards"), lecture: LectureKey }),
   z.strictObject({ kind: z.literal("check"), card: z.string().min(3).max(300), answer: Text(4000) }),
   z.strictObject({ kind: z.literal("grade"), course: Slug, step: StepKey }),
+  z.strictObject({ kind: z.literal("mistake"), course: Slug, step: StepKey }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -103,6 +104,9 @@ export function describe(req: AgentJobRequest): {
     case "grade":
       // Промпт собирает app.ts (grade.ts), вердикты сервер применяет к progress.json.
       return { title: "Проверка ответов квиза", prompt: req.step, effort: "low", mode: "answer" };
+    case "mistake":
+      // Промпт собирает app.ts (mistake.ts), разборы сервер пишет в попытки progress.json.
+      return { title: "Разбор ошибок «уверен, но ошибся»", prompt: req.step, effort: "low", mode: "answer" };
     case "check":
       return { title: "Проверка ответа", prompt: req.answer, effort: "low", mode: "answer" };
     case "next-step":
@@ -164,7 +168,7 @@ export class JobManager {
    */
   private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string {
     if (j.kind === "new-course") return "#new-course";
-    if (j.kind === "ask" || j.kind === "notes" || j.kind === "grade") return `#${j.kind}:${j.course}`;
+    if (["ask", "notes", "grade", "mistake"].includes(j.kind)) return `#${j.kind}:${j.course}`;
     if (j.kind === "lecture-cards" || j.kind === "check") return `#${j.kind}`;
     return j.course ?? "";
   }
