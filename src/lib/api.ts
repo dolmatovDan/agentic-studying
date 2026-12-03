@@ -25,6 +25,9 @@ export type DeleteCourseResponse = {
   trash: string;
 };
 
+/** PATCH /api/courses/:id `{ title }` — курс с новым названием. */
+export type RenameCourseResponse = Course;
+
 export type CourseDetailResponse = {
   course: Course;
   progress: Progress;

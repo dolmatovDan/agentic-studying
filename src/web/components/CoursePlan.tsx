@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "@/lib/api.ts";
 import { notifyCoursesChanged } from "@/lib/courses-events.ts";
 import { useAgentJob, useAgentStatus } from "@/lib/use-agent-job.ts";
@@ -43,7 +43,14 @@ export function CoursePlan({ courseId }: { courseId: string }) {
 
   return (
     <div className="max-w-[900px]">
-      <h1 className="text-[1.9rem] leading-tight font-[650]">{course.title}</h1>
+      <CourseTitle
+        courseId={courseId}
+        title={course.title}
+        onRenamed={() => {
+          reload();
+          notifyCoursesChanged();
+        }}
+      />
       <p className="mt-2 text-muted">{course.description}</p>
       <p className="mt-1 text-sm text-muted">
         Шагов сгенерировано {generated.length} из {planned}
@@ -289,6 +296,77 @@ function CourseAgent({
       <p className="text-xs text-muted">
         Агент: {status.model}, оплата по API ({status.auth}).
       </p>
+    </div>
+  );
+}
+
+/** Название курса; «✎» — переименовать на месте (Enter — сохранить, Esc — отмена). */
+function CourseTitle({ courseId, title, onRenamed }: { courseId: string; title: string; onRenamed: () => void }) {
+  const [draft, setDraft] = useState<string>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const done = useRef(false); // Enter/Esc уже обработаны — blur при исчезновении поля не сохраняет
+
+  const save = async () => {
+    if (done.current) return;
+    done.current = true;
+    const t = draft?.trim();
+    if (!t || t === title) return setDraft(undefined);
+    setSaving(true);
+    setError(undefined);
+    try {
+      await api.renameCourse(courseId, t);
+      setDraft(undefined);
+      onRenamed();
+    } catch (e) {
+      setError((e as Error).message);
+      done.current = false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (draft === undefined) {
+    return (
+      <h1 className="group flex items-baseline gap-3 text-[1.9rem] leading-tight font-[650]">
+        {title}
+        <button
+          type="button"
+          title="Переименовать курс"
+          aria-label="Переименовать курс"
+          onClick={() => {
+            done.current = false;
+            setDraft(title);
+          }}
+          className="text-base font-normal text-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-accent focus-visible:opacity-100"
+        >
+          ✎
+        </button>
+      </h1>
+    );
+  }
+  return (
+    <div>
+      <input
+        // biome-ignore lint/a11y/noAutofocus: поле появляется по клику «переименовать»
+        autoFocus
+        aria-label="Название курса"
+        value={draft}
+        disabled={saving}
+        maxLength={120}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") save();
+          if (e.key === "Escape") {
+            done.current = true;
+            setDraft(undefined);
+          }
+        }}
+        onBlur={save}
+        className="w-full rounded-lg border-[1.5px] border-accent bg-surface px-2 py-0.5 text-[1.9rem] leading-tight font-[650] text-text focus:outline-none"
+      />
+      <p className="mt-1 text-xs text-muted">Enter — сохранить, Esc — отмена</p>
+      {error && <p className="mt-1 text-sm text-bad">{error}</p>}
     </div>
   );
 }

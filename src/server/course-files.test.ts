@@ -42,6 +42,37 @@ describe("удаление курса", () => {
   });
 });
 
+describe("переименование курса", () => {
+  const rename = (app: ReturnType<typeof createApp>, id: string, body: unknown) =>
+    app.request(`/api/courses/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("меняет только title в course.json", async () => {
+    const dir = scratch();
+    const before = JSON.parse(readFileSync(join(dir, "solana", "course.json"), "utf8"));
+    const app = createApp({ learningDir: dir });
+    const res = await rename(app, "solana", { title: "  Solana с нуля  " });
+    expect(res.status).toBe(200);
+    const after = JSON.parse(readFileSync(join(dir, "solana", "course.json"), "utf8"));
+    expect(after).toEqual({ ...before, title: "Solana с нуля" });
+    const list = (await (await app.request("/api/courses")).json()) as CourseListResponse;
+    expect(list.courses.find((c) => c.id === "solana")?.title).toBe("Solana с нуля");
+  });
+
+  it("пустое название — 400, нет курса — 404, идёт задача — 409", async () => {
+    const dir = scratch();
+    const jobs = new JobManager({ runner: () => new Promise(() => {}) });
+    const app = createApp({ learningDir: dir, agent: { jobs, status: { configured: true, model: "m" } } });
+    expect((await rename(app, "solana", { title: "   " })).status).toBe(400);
+    expect((await rename(app, "nope", { title: "X" })).status).toBe(404);
+    jobs.start({ kind: "next-step", course: "solana" });
+    expect((await rename(app, "solana", { title: "X" })).status).toBe(409);
+  });
+});
+
 describe("конспект шага (notes)", () => {
   it("ответ агента становится разделом konspekt.md, курс видит шаг в konspekt", async () => {
     const dir = scratch();

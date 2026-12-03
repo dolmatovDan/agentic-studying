@@ -9,6 +9,7 @@ import type {
   LearnerQuestionInput,
   LecturesResponse,
   QuizSubmission,
+  RenameCourseResponse,
   ReviewAnswerRequest,
   ReviewAnswerResponse,
   ReviewSessionResponse,
@@ -79,6 +80,8 @@ export const api = {
   },
   imageUrl: (course: string, name: string) => `/api${c(course)}/attachments/${encodeURIComponent(name)}`,
   deleteCourse: (id: string) => request<DeleteCourseResponse>(c(id), { method: "DELETE" }),
+  renameCourse: (id: string, title: string) =>
+    request<RenameCourseResponse>(c(id), { method: "PATCH", body: { title } }),
   stats: () => get<StatsResponse>("/stats"),
   step: (id: string, subtopic: string, step: string) => get<StepResponse>(`${c(id)}/steps/${subtopic}/${step}`),
 

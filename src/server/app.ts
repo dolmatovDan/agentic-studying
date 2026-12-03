@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -16,6 +16,7 @@ import type {
   CourseSummary,
   DeleteCourseResponse,
   LecturesResponse,
+  RenameCourseResponse,
   ReviewAnswerResponse,
   ReviewCard,
   ReviewSessionResponse,
@@ -195,6 +196,27 @@ export function createApp({
     await mkdir(join(learningDir, ".trash"), { recursive: true });
     await rename(dir, join(learningDir, trash));
     return c.json<DeleteCourseResponse>({ id: p.id, trash });
+  });
+
+  api.patch("/courses/:id", async (c) => {
+    const p = parseParams(c, CourseParams);
+    if (p instanceof Response) return p;
+    const body = await parseBody(c, z.strictObject({ title: z.string().trim().min(1).max(120) }));
+    if (body instanceof Response) return body;
+    const file = join(learningDir, p.id, "course.json");
+    const res = await readJson(file, Course, "course.json");
+    if (!res.ok) {
+      return res.reason === "missing"
+        ? fail(c, 404, { error: `курс «${p.id}» не найден` })
+        : fail(c, 422, { error: "course.json не прошёл схему", issues: res.issues });
+    }
+    // Агент может переписать course.json (план курса) — не гоняемся с ним.
+    const busy = agent?.jobs?.list({ course: p.id }).find((j) => j.status === "running");
+    if (busy) return fail(c, 409, { error: `по курсу идёт задача «${busy.title}» — дождись её` });
+    // Меняем только title в исходном JSON — без полей по умолчанию, которые добавил бы парсер схемы.
+    const raw = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+    await writeAtomic(file, `${JSON.stringify({ ...raw, title: body.title }, null, 2)}\n`);
+    return c.json<RenameCourseResponse>({ ...res.data, title: body.title });
   });
 
   api.get("/courses/:id/steps/:subtopic/:step", async (c) => {
