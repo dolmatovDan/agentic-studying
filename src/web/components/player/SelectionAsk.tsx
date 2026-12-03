@@ -12,8 +12,20 @@ export function selectedTextIn(container: HTMLElement | null): string | undefine
   return text ? text.slice(0, MAX_QUOTE) : undefined;
 }
 
+/** Точка конца выделения (там, где отпустили мышь или курсор клавиатуры). */
+function selectionEnd(): { x: number; y: number } | undefined {
+  const sel = window.getSelection();
+  if (!sel?.focusNode) return undefined;
+  const r = document.createRange();
+  r.setStart(sel.focusNode, sel.focusOffset);
+  r.collapse(true);
+  const rect = r.getClientRects()[0] ?? r.getBoundingClientRect();
+  if (!rect || (rect.x === 0 && rect.y === 0)) return undefined;
+  return { x: rect.right, y: rect.bottom };
+}
+
 /**
- * Плавающая кнопка «Спросить» у выделенного на слайде текста.
+ * Маленькая кнопка «?» у конца выделенного на слайде текста.
  * Нажатие передаёт цитату в панель вопросов.
  */
 export function SelectionAsk({
@@ -26,20 +38,37 @@ export function SelectionAsk({
   const [at, setAt] = useState<{ x: number; y: number; text: string }>();
 
   useEffect(() => {
-    const update = () => {
-      const text = selectedTextIn(containerRef.current);
-      if (!text) return setAt(undefined);
-      const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
-      if (!rect) return setAt(undefined);
-      setAt({ x: rect.left + rect.width / 2, y: rect.top, text });
+    const el = containerRef.current;
+    let pointer: { x: number; y: number } | undefined;
+    const show = () => {
+      const text = selectedTextIn(el);
+      const p = pointer ?? selectionEnd();
+      setAt(text && p ? { ...p, text } : undefined);
+    };
+    // Мышь: кнопка там, где отпустили. Клавиатура (Shift+стрелки): у конца выделения.
+    const onUp = (e: MouseEvent) => {
+      pointer = { x: e.clientX, y: e.clientY };
+      setTimeout(show, 0);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.shiftKey || e.key === "Shift") {
+        pointer = undefined;
+        show();
+      }
+    };
+    const onChange = () => {
+      if (!selectedTextIn(el)) setAt(undefined);
     };
     const hide = () => setAt(undefined);
-    document.addEventListener("selectionchange", update);
-    const scroller = containerRef.current;
-    scroller?.addEventListener("scroll", hide, { passive: true });
+    document.addEventListener("mouseup", onUp);
+    document.addEventListener("keyup", onKeyUp);
+    document.addEventListener("selectionchange", onChange);
+    el?.addEventListener("scroll", hide, { passive: true });
     return () => {
-      document.removeEventListener("selectionchange", update);
-      scroller?.removeEventListener("scroll", hide);
+      document.removeEventListener("mouseup", onUp);
+      document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("selectionchange", onChange);
+      el?.removeEventListener("scroll", hide);
     };
   }, [containerRef]);
 
@@ -55,10 +84,11 @@ export function SelectionAsk({
         setAt(undefined);
       }}
       title="Спросить про выделенное (Q)"
-      style={{ left: at.x, top: Math.max(at.y - 44, 8) }}
-      className="fixed z-50 -translate-x-1/2 rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white shadow-studio hover:opacity-90"
+      aria-label="Спросить про выделенное"
+      style={{ left: Math.min(at.x + 8, window.innerWidth - 40), top: Math.min(at.y + 8, window.innerHeight - 40) }}
+      className="fixed z-50 grid size-8 place-items-center rounded-full bg-accent text-[15px] font-bold text-white shadow-studio hover:scale-105 hover:opacity-95"
     >
-      ? Спросить
+      ?
     </button>
   );
 }

@@ -184,15 +184,23 @@ function Player({
   const [side, setSide] = useState(() => localStorage.getItem(SIDE_KEY) === "questions");
   useEffect(() => localStorage.setItem(SIDE_KEY, side ? "questions" : ""), [side]);
   const toggleSide = useCallback(() => setSide((cur) => !cur), []);
-  // Цитата из слайда для вопроса: выделил текст → «Спросить» (или Q).
-  const [quote, setQuote] = useState<string>();
-  const askAbout = useCallback((q: string) => {
-    setQuote(q);
+  const askRef = useRef<HTMLTextAreaElement>(null);
+  /** Открыть панель (не переключая) и поставить курсор в поле вопроса. */
+  const focusAsk = useCallback(() => {
     setSide(true);
+    requestAnimationFrame(() => askRef.current?.focus({ preventScroll: true }));
   }, []);
+  // Цитата из слайда для вопроса: выделил текст → «?» (или Q / Shift+Q).
+  const [quote, setQuote] = useState<string>();
+  const askAbout = useCallback(
+    (q: string) => {
+      setQuote(q);
+      focusAsk();
+    },
+    [focusAsk],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: цитата относится к слайду
   useEffect(() => setQuote(undefined), [slide, view]);
-  const askRef = useRef<HTMLTextAreaElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: фокус в поле при открытии вкладки и смене слайда
   useEffect(() => {
     if (side && view === "slides") askRef.current?.focus({ preventScroll: true });
@@ -221,13 +229,14 @@ function Player({
         if (sel) {
           askAbout(sel);
           window.getSelection()?.removeAllRanges();
-        } else toggleSide();
+        } else if (e.shiftKey) focusAsk();
+        else toggleSide();
       } else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, toggleOutline, toggleSide, askAbout, view]);
+  }, [next, prev, toggleOutline, toggleSide, askAbout, focusAsk, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];

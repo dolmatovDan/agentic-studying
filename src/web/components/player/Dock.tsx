@@ -30,7 +30,7 @@ export function Dock({
           {view === "slides" && (
             <IconButton
               className={cn("text-xs", askOpen && "border-accent text-text")}
-              title="Задать вопрос по слайду (Q)"
+              title="Задать вопрос по слайду (Q, Shift+Q — сразу в поле)"
               aria-pressed={askOpen}
               onClick={onAsk}
             >
