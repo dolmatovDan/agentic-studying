@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button.tsx";
 import { api } from "@/lib/api.ts";
-import { onCoursesChanged } from "@/lib/courses-events.ts";
+import { onCoursesChanged, onReviewChanged } from "@/lib/courses-events.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, homeHref, lecturesHref, reviewHref, statsHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
@@ -13,9 +13,14 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
   const [state, reload] = useFetch(api.courses, []);
   const [due, reloadDue] = useFetch(api.review, []);
   useEffect(() => onCoursesChanged(reload), [reload]);
+  // Тихо, без «загрузки»: перечитываем только число.
+  useEffect(() => onReviewChanged(() => reloadDue()), [reloadDue]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: счётчик обновляется при смене раздела
   useEffect(() => reloadDue(), [section]);
-  const dueCount = due.status === "ok" ? due.data.total : 0;
+  // Пока счётчик перечитывается, показываем прежнее число, а не пустоту.
+  const lastDue = useRef(0);
+  if (due.status === "ok") lastDue.current = due.data.total;
+  const dueCount = lastDue.current;
 
   const nav = (href: string, label: string, active: boolean, badge?: number) => (
     <a

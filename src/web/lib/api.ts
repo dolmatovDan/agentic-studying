@@ -21,6 +21,7 @@ import type {
   UploadMaterialsResponse,
 } from "../../lib/api.ts";
 import type { CourseCards, Progress } from "../../schema/index.ts";
+import { notifyReviewChanged } from "./courses-events.ts";
 
 export class ApiRequestError extends Error {
   constructor(
@@ -60,6 +61,11 @@ async function uploadMaterials(files: File[]): Promise<UploadMaterialsResponse> 
 }
 
 const get = <T>(path: string) => request<T>(path);
+/** Ответ, после которого очередь повторения могла измениться: сообщаем счётчику слева. */
+const changesReview = <T>(res: T): T => {
+  notifyReviewChanged();
+  return res;
+};
 const c = (id: string) => `/courses/${encodeURIComponent(id)}`;
 
 export const api = {
@@ -67,7 +73,7 @@ export const api = {
   course: (id: string) => get<CourseDetailResponse>(c(id)),
   review: () => get<ReviewSessionResponse>("/review"),
   answerReview: (body: ReviewAnswerRequest) =>
-    request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }),
+    request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }).then(changesReview),
   lectures: () => get<LecturesResponse>("/lectures"),
   uploadMaterials,
   uploadImage: async (course: string, file: File): Promise<UploadAttachmentResponse> => {
@@ -89,7 +95,7 @@ export const api = {
   updateStepProgress: (id: string, subtopic: string, step: string, patch: StepProgressPatch) =>
     request<Progress>(`${c(id)}/progress/steps/${subtopic}/${step}`, { method: "PATCH", body: patch }),
   submitQuiz: (id: string, subtopic: string, step: string, body: QuizSubmission) =>
-    request<Progress>(`${c(id)}/progress/steps/${subtopic}/${step}/quiz`, { method: "POST", body }),
+    request<Progress>(`${c(id)}/progress/steps/${subtopic}/${step}/quiz`, { method: "POST", body }).then(changesReview),
   setSelfRubric: (id: string, attemptIndex: number, body: SelfRubricPatch) =>
     request<Progress>(`${c(id)}/progress/attempts/${attemptIndex}`, { method: "PATCH", body }),
   askQuestion: (id: string, body: LearnerQuestionInput) =>
@@ -98,7 +104,7 @@ export const api = {
   cards: (id: string) => get<CourseCards>(`${c(id)}/cards`),
   /** Убрать карточку из cards.json и очереди повторения. */
   deleteCard: (id: string, card: string) =>
-    request<Progress>(`${c(id)}/cards/${encodeURIComponent(card)}`, { method: "DELETE" }),
+    request<Progress>(`${c(id)}/cards/${encodeURIComponent(card)}`, { method: "DELETE" }).then(changesReview),
 
   // Агент — контракт в src/lib/api.ts.
   agentStatus: () => get<AgentStatusResponse>("/agent/status"),
