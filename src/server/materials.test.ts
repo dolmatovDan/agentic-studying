@@ -99,6 +99,17 @@ describe("материалы", () => {
     expect(existsSync(join(t.learningDir, "_materials"))).toBe(false);
   });
 
+  it("дополнительный шаг: материалы попадают в промпт, шаг не из плана — 422", async () => {
+    const t = setup();
+    const body = { kind: "insert-step", course: "solana", topic: "повторить PDA" };
+    expect((await t.post({ ...body, after: "program-types/99" })).status).toBe(422);
+    const res = await t.post({ ...body, after: "program-types/01", materials: { urls: ["https://example.com/pda"] } });
+    expect(res.status).toBe(202);
+    await t.jobs.settled(((await res.json()) as { id: string }).id);
+    expect(t.prompt()).toContain("/lesson solana добавь шаг сразу после program-types/01: повторить PDA");
+    expect(t.prompt()).toContain("https://example.com/pda");
+  });
+
   it("без материалов — обычный промпт без лимита", async () => {
     const t = setup();
     const { id } = (await (await t.post({ kind: "add-goal", course: "solana", goal: "тема" })).json()) as {

@@ -188,9 +188,11 @@ function Player({
     else if (slide > 0) goTo(slide - 1);
   }, [view, slide, goTo]);
 
-  const onFinish = useCallback(() => {
+  const onFinish = useCallback(async () => {
+    // План мог измениться, пока шаг открыт (добавлен или сгенерирован шаг), — берём свежий.
+    const fresh = await api.course(courseId).catch(() => ({ course, generated }));
     // Несгенерированный следующий шаг — в план курса: там подсказка, как его сгенерировать.
-    const nxt = nextPlannedStep(course, generated, at);
+    const nxt = nextPlannedStep(fresh.course, fresh.generated, at);
     window.location.hash = nxt?.generated ? stepHref(courseId, nxt.ref.subtopic, nxt.ref.step) : courseHref(courseId);
   }, [course, generated, at, courseId]);
 

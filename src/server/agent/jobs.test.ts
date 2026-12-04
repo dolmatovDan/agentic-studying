@@ -34,6 +34,9 @@ describe("describe", () => {
     expect(describeJob({ kind: "add-goal", course: "git", goal: "rebase" }).prompt).toContain(
       "/lesson git хочу ещё разобраться в: rebase",
     );
+    expect(
+      describeJob({ kind: "insert-step", course: "git", after: "basics/01", topic: "ещё раз rebase" }).prompt,
+    ).toBe("/lesson git добавь шаг сразу после basics/01: ещё раз rebase");
     expect(describeJob({ kind: "new-course", topic: "TCP", goals: ["handshake"] }).prompt).toBe(
       "/lesson TCP\n\nЧто хочу уметь в итоге:\n- handshake",
     );

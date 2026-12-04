@@ -6,6 +6,7 @@ import { cn } from "../../lib/utils.ts";
 import { AgentJobPanel } from "../AgentJobPanel.tsx";
 import { CardMark } from "../CardMark.tsx";
 import { Markdown } from "../content/Markdown.tsx";
+import { AddStepAfter } from "./AddStepAfter.tsx";
 import { hasAttempts, lastAttempts, plural, type ReviewedQuestion, summarize } from "./quiz-data.ts";
 
 export type QuizFlowProps = {
@@ -147,7 +148,7 @@ function QuizScreen({
   return (
     <>
       <div className="mb-1.5 flex items-baseline justify-between">
-        <Kicker>Квиз · шаг {Number(step.id)}</Kicker>
+        <Kicker>Квиз</Kicker>
         <span className="rounded-full bg-accent-soft px-[9px] py-0.5 text-xs font-semibold text-accent">
           {plural(step.quiz.length, ["вопрос", "вопроса", "вопросов"])}
         </span>
@@ -292,7 +293,7 @@ function ReviewScreen({
 
   return (
     <>
-      <Kicker>Разбор · шаг {Number(step.id)}</Kicker>
+      <Kicker>Разбор</Kicker>
       <Title>Как прошло</Title>
       <div className="mt-1.5 mb-5 grid grid-cols-3 gap-3">
         <Stat value={`${s.mcqOk} / ${s.mcqTotal}`} label="тестовых вопросов верно" />
@@ -340,6 +341,7 @@ function ReviewScreen({
       ))}
 
       <ExplainYourself courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
+      <AddStepAfter courseId={courseId} step={step} />
 
       <LearnerQuestions
         courseId={courseId}

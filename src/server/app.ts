@@ -603,7 +603,12 @@ export function createApp({
       return fail(c, 404, { error: `курс «${body.course}» не найден` });
     }
     try {
-      if ((body.kind === "new-course" || body.kind === "add-goal") && body.materials) {
+      if (body.kind === "insert-step") {
+        const course = await loadCourse(body.course);
+        const planned = course.subtopics.some((s) => s.steps.some((st) => `${s.id}/${st.id}` === body.after));
+        if (!planned) return fail(c, 422, { error: `шага ${body.after} нет в плане курса` });
+      }
+      if ((body.kind === "new-course" || body.kind === "add-goal" || body.kind === "insert-step") && body.materials) {
         const busy = jobs.busy(body);
         if (busy) throw new JobConflict(`уже идёт задача «${busy.title}»`);
         const m = resolveMaterials(body.materials, { learningDir, uploadsDir });

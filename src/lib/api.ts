@@ -113,6 +113,7 @@ export type AgentJobKind =
   | "next-step"
   | "new-course"
   | "add-goal"
+  | "insert-step"
   | "review"
   | "ask"
   | "notes"
@@ -128,6 +129,8 @@ export type AgentJobRequest =
   | { kind: "next-step"; course: string }
   | { kind: "new-course"; topic: string; goals?: string[]; materials?: Materials }
   | { kind: "add-goal"; course: string; goal: string; materials?: Materials }
+  /** Новый шаг сразу после `after` (`<подтема>/<NN>`): повторить или изучить дополнительно. */
+  | { kind: "insert-step"; course: string; after: string; topic: string; materials?: Materials }
   | { kind: "review"; course: string }
   /** Вопрос по слайду: сервер записывает вопрос в прогресс, агент отвечает, ответ пишется туда же. */
   | {

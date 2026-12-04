@@ -19,6 +19,7 @@ const KIND_LABEL: Record<AgentJobKind, string> = {
   "next-step": "следующий шаг",
   "new-course": "новый курс",
   "add-goal": "новая цель",
+  "insert-step": "дополнительный шаг",
   review: "разбор ответов",
   ask: "вопрос по слайду",
   notes: "конспект шага",

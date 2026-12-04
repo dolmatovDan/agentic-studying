@@ -40,6 +40,13 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
     materials: MaterialsBody,
   }),
   z.strictObject({ kind: z.literal("add-goal"), course: Slug, goal: Text(500), materials: MaterialsBody }),
+  z.strictObject({
+    kind: z.literal("insert-step"),
+    course: Slug,
+    after: StepKey,
+    topic: Text(500),
+    materials: MaterialsBody,
+  }),
   z.strictObject({ kind: z.literal("review"), course: Slug }),
   z.strictObject({
     kind: z.literal("ask"),
@@ -133,6 +140,13 @@ export function describe(req: AgentJobRequest): {
       return {
         title: "Новая цель",
         prompt: `/lesson ${req.course} хочу ещё разобраться в: ${req.goal}`,
+        effort: "high",
+        mode: "skill",
+      };
+    case "insert-step":
+      return {
+        title: "Дополнительный шаг",
+        prompt: `/lesson ${req.course} добавь шаг сразу после ${req.after}: ${req.topic}`,
         effort: "high",
         mode: "skill",
       };

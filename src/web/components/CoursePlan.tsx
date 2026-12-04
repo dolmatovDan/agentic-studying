@@ -220,7 +220,11 @@ function CourseAgent({
   onChanged: () => void;
 }) {
   const status = useAgentStatus();
-  const agent = useAgentJob({ course: course.id, kinds: ["next-step", "add-goal", "review"], onDone: onChanged });
+  const agent = useAgentJob({
+    course: course.id,
+    kinds: ["next-step", "add-goal", "insert-step", "review"],
+    onDone: onChanged,
+  });
   const [goal, setGoal] = useState("");
   const [materials, setMaterials] = useState(emptyMaterials);
   const toReview =

@@ -238,6 +238,8 @@ const UsageLine = z.object({
     "next-step",
     "new-course",
     "add-goal",
+    "insert-step",
+    "mistake",
     "review",
     "ask",
     "notes",
