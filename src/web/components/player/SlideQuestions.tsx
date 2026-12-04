@@ -255,7 +255,7 @@ function Pending({ job, configured }: { job: AgentJob | undefined; configured: b
     <div className="mt-1.5 text-sm text-warn">
       ●{" "}
       {configured
-        ? "Ответ не пришёл — спроси ещё раз или нажми «Проверить сейчас» в разборе квиза"
+        ? "Ответ не пришёл — спроси ещё раз или нажми «Ответить сейчас» в разборе квиза"
         : "Ответа пока нет — агент не подключён, ответ даст /review в Claude Code"}
     </div>
   );

@@ -265,8 +265,14 @@ function CourseAgent({
   });
   const [goal, setGoal] = useState("");
   const [materials, setMaterials] = useState(emptyMaterials);
-  const toReview =
-    progress.attempts.filter((a) => a.result === "pending").length + progress.questions.filter((q) => !q.answer).length;
+  const pending = progress.attempts.filter((a) => a.result === "pending").length;
+  const unanswered = progress.questions.filter((q) => !q.answer).length;
+  const reviewLabel = [
+    pending > 0 && `Проверить ответы (${pending})`,
+    unanswered > 0 && `${pending > 0 ? "ответить" : "Ответить"} на вопросы (${unanswered})`,
+  ]
+    .filter(Boolean)
+    .join(" и ");
 
   if (agent.job) {
     return (
@@ -305,9 +311,9 @@ function CourseAgent({
         ) : (
           <span className="flex-1">Все шаги плана сгенерированы.</span>
         )}
-        {toReview > 0 && (
+        {reviewLabel && (
           <button type="button" className={btn2} onClick={() => agent.start({ kind: "review", course: course.id })}>
-            Проверить ответы ({toReview})
+            {reviewLabel}
           </button>
         )}
       </div>

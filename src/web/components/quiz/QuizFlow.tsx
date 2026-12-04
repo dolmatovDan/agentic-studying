@@ -535,9 +535,8 @@ function ReviewAgent({
     onDone: async () => onProgress((await api.course(courseId)).progress),
   });
   const key = `${step.subtopic}/${step.id}`;
-  const waiting =
-    lastAttempts(progress, step).filter((i) => i.attempt?.result === "pending").length +
-    progress.questions.filter((q) => q.step === key && !q.answer).length;
+  const pending = lastAttempts(progress, step).filter((i) => i.attempt?.result === "pending").length;
+  const unanswered = progress.questions.filter((q) => q.step === key && !q.answer).length;
 
   if (agent.job) {
     return (
@@ -546,12 +545,19 @@ function ReviewAgent({
       </div>
     );
   }
-  if (!status?.configured || waiting === 0) return null;
+  if (!status?.configured || pending + unanswered === 0) return null;
   return (
     <div className="mb-5 flex items-center gap-3 rounded-lg border border-warn/40 bg-warn-soft px-4 py-3 text-[15px]">
-      <span className="flex-1">Открытые ответы и вопросы ждут проверки: {waiting}.</span>
+      <span className="flex-1">
+        {[
+          pending > 0 && `Открытых ответов без проверки: ${pending}.`,
+          unanswered > 0 && `Твоих вопросов без ответа: ${unanswered}.`,
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      </span>
       <SecondaryButton onClick={() => agent.start({ kind: "review", course: courseId })}>
-        Проверить сейчас
+        {pending > 0 ? "Проверить сейчас" : "Ответить сейчас"}
       </SecondaryButton>
       {agent.error && <ErrorNote>{agent.error}</ErrorNote>}
     </div>
@@ -768,7 +774,7 @@ function LearnerQuestions({
               </details>
             ) : (
               <div className="mt-1 text-sm text-warn">
-                {asking ? "● Агент отвечает…" : "● Ответа пока нет — нажми «Проверить сейчас» вверху разбора"}
+                {asking ? "● Агент отвечает…" : "● Ответа пока нет — нажми кнопку вверху разбора"}
               </div>
             )}
             {q.answer && q.card && <CardMark courseId={courseId} card={q.card} onProgress={onProgress} />}
