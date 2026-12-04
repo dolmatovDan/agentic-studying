@@ -10,6 +10,7 @@ import { useTitle } from "../lib/use-title.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
 import { emptyMaterials, MaterialsInput, toMaterials } from "./MaterialsInput.tsx";
+import { AddStepAfter } from "./quiz/AddStepAfter.tsx";
 
 type StepStatus = "done" | "in_progress" | "not_started" | "not_generated";
 
@@ -122,6 +123,9 @@ export function CoursePlan({ courseId }: { courseId: string }) {
                       {row}
                     </a>
                   )}
+                  {status === "done" && (
+                    <AddStepRow courseId={courseId} subtopic={sub.id} step={step.id} onAdded={reload} />
+                  )}
                 </li>
               );
             })}
@@ -130,6 +134,40 @@ export function CoursePlan({ courseId }: { courseId: string }) {
       ))}
 
       <DeleteCourse courseId={courseId} title={course.title} />
+    </div>
+  );
+}
+
+/** Под пройденным шагом: «+ Шаг после этого» раскрывает форму дополнительного шага. */
+function AddStepRow({
+  courseId,
+  subtopic,
+  step,
+  onAdded,
+}: {
+  courseId: string;
+  subtopic: string;
+  step: string;
+  onAdded: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const status = useAgentStatus();
+  if (!status?.configured) return null;
+  return (
+    <div className="pb-2 pl-[42px]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="text-[13px] text-accent hover:underline"
+      >
+        {open ? "− Скрыть" : "+ Шаг после этого"}
+      </button>
+      {open && (
+        <div className="mt-2">
+          <AddStepAfter courseId={courseId} after={{ subtopic, step }} onAdded={onAdded} />
+        </div>
+      )}
     </div>
   );
 }

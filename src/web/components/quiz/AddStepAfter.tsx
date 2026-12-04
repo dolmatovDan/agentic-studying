@@ -1,15 +1,23 @@
 import { useState } from "react";
-import type { Step } from "../../../schema/index.ts";
 import { api } from "../../lib/api.ts";
 import { notifyCoursesChanged } from "../../lib/courses-events.ts";
 import { useAgentJob, useAgentStatus } from "../../lib/use-agent-job.ts";
 import { stepHref } from "../../lib/use-hash-route.ts";
 import { AgentJobPanel } from "../AgentJobPanel.tsx";
 import { emptyMaterials, MaterialsInput, toMaterials } from "../MaterialsInput.tsx";
-import { nextPlannedStep } from "../player/logic.ts";
+import { nextPlannedStep, type StepRef, stepKey } from "../player/logic.ts";
 
 /** «Добавить шаг после этого»: агент вставляет шаг в план сразу за текущим и генерирует его. */
-export function AddStepAfter({ courseId, step }: { courseId: string; step: Step }) {
+export function AddStepAfter({
+  courseId,
+  after,
+  onAdded,
+}: {
+  courseId: string;
+  after: StepRef;
+  /** Шаг готов: план курса перечитывает себя. Без него показываем ссылку на новый шаг. */
+  onAdded?: () => void;
+}) {
   const status = useAgentStatus();
   const [topic, setTopic] = useState("");
   const [materials, setMaterials] = useState(emptyMaterials);
@@ -20,10 +28,11 @@ export function AddStepAfter({ courseId, step }: { courseId: string; step: Step 
     onDone: async (job) => {
       notifyCoursesChanged();
       if (job.status !== "done") return;
+      if (onAdded) return onAdded();
       setTopic("");
       setMaterials(emptyMaterials);
       const { course, generated } = await api.course(courseId);
-      const next = nextPlannedStep(course, generated, { subtopic: step.subtopic, step: step.id });
+      const next = nextPlannedStep(course, generated, after);
       if (!next?.generated) return;
       const outline = course.subtopics
         .find((s) => s.id === next.ref.subtopic)
@@ -34,11 +43,7 @@ export function AddStepAfter({ courseId, step }: { courseId: string; step: Step 
   if (!status?.configured) return null;
 
   return (
-    <div className="mt-[26px] border-t border-line pt-5">
-      <h3 className="mb-1 text-[1.05em] font-semibold">Добавить шаг после этого</h3>
-      <p className="mb-2.5 text-[15px] text-muted">
-        Повторить то, что не улеглось, или изучить что-то дополнительно. Шаг встанет в план сразу за текущим.
-      </p>
+    <div>
       {agent.job && <AgentJobPanel job={agent.job} onCancel={agent.cancel} onDismiss={agent.dismiss} />}
       {ready && !agent.running && (
         <a href={ready.href} className="my-3 inline-block font-semibold text-accent hover:underline">
@@ -54,7 +59,7 @@ export function AddStepAfter({ courseId, step }: { courseId: string; step: Step 
             agent.start({
               kind: "insert-step",
               course: courseId,
-              after: `${step.subtopic}/${step.id}`,
+              after: stepKey(after),
               topic: topic.trim(),
               materials: toMaterials(materials),
             });

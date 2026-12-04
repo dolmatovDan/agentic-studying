@@ -341,7 +341,13 @@ function ReviewScreen({
       ))}
 
       <ExplainYourself courseId={courseId} step={step} progress={progress} onProgress={onProgress} />
-      <AddStepAfter courseId={courseId} step={step} />
+      <div className="mt-[26px] border-t border-line pt-5">
+        <h3 className="mb-1 text-[1.05em] font-semibold">Добавить шаг после этого</h3>
+        <p className="mb-2.5 text-[15px] text-muted">
+          Повторить то, что не улеглось, или изучить что-то дополнительно. Шаг встанет в план сразу за текущим.
+        </p>
+        <AddStepAfter courseId={courseId} after={{ subtopic: step.subtopic, step: step.id }} />
+      </div>
 
       <LearnerQuestions
         courseId={courseId}
