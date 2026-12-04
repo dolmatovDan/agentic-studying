@@ -85,6 +85,7 @@ export const AgentJobRequestBody = z.discriminatedUnion("kind", [
       .optional(),
   }),
   z.strictObject({ kind: z.literal("explain"), course: Slug, step: StepKey, text: Text(4000) }),
+  z.strictObject({ kind: z.literal("card"), course: Slug, question: z.number().int().min(0) }),
 ]) satisfies z.ZodType<AgentJobRequest>;
 
 export type RunSpec = {
@@ -126,6 +127,9 @@ export function describe(req: AgentJobRequest): {
     case "mistake":
       // Промпт собирает app.ts (mistake.ts), разборы сервер пишет в попытки progress.json.
       return { title: "Разбор ошибок «уверен, но ошибся»", prompt: req.step, effort: "low", mode: "answer" };
+    case "card":
+      // Промпт собирает app.ts (card.ts), карточку сервер пишет в cards.json и очередь.
+      return { title: "Карточка из вопроса", prompt: String(req.question), effort: "low", mode: "answer" };
     case "explain":
       // Промпт собирает app.ts (explain.ts), отзыв и карточки сервер пишет в прогресс.
       return { title: "Объясни сам", prompt: req.text, effort: "low", mode: "answer" };
@@ -200,7 +204,7 @@ export class JobManager {
    * (undefined): отменённый при переходе к следующей карточке не мешает спросить снова.
    */
   private lockKey(j: { kind: AgentJob["kind"]; course?: string }): string | undefined {
-    if (j.kind === "ask-card") return undefined;
+    if (j.kind === "ask-card" || j.kind === "card") return undefined;
     if (j.kind === "new-course") return "#new-course";
     if (["ask", "notes", "grade", "mistake", "explain"].includes(j.kind)) return `#${j.kind}:${j.course}`;
     if (j.kind === "lecture-cards" || j.kind === "check") return `#${j.kind}`;

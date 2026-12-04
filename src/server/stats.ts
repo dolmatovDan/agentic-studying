@@ -248,6 +248,7 @@ const UsageLine = z.object({
     "grade",
     "ask-card",
     "explain",
+    "card",
   ]) satisfies z.ZodType<AgentJobKind>,
   course: z.string().optional(),
   status: z.enum(["running", "done", "error", "cancelled"]),

@@ -39,6 +39,7 @@ import {
 } from "../schema/index.ts";
 import { buildAskPrompt } from "./agent/ask.ts";
 import { buildAskCardPrompt, type CardSource } from "./agent/ask-card.ts";
+import { buildCardPrompt } from "./agent/card.ts";
 import { buildCheckPrompt } from "./agent/check.ts";
 import { buildExplainPrompt, parseExplain } from "./agent/explain.ts";
 import { buildGradePrompt, type GradeItem, parseGrade } from "./agent/grade.ts";
@@ -804,6 +805,34 @@ export function createApp({
         };
         return c.json<AgentJob>(jobs.start(body, { prompt, after }), 202);
       }
+      if (body.kind === "card") {
+        const dir = courseDir(body.course);
+        const read = await readJson(join(dir, "progress.json"), Progress, "progress.json");
+        const asked = read.ok ? read.data.questions[body.question] : undefined;
+        if (!asked?.answer) return fail(c, 422, { error: "у вопроса ещё нет ответа" });
+        const making = jobs
+          .list({ course: body.course })
+          .some((j) => j.kind === "card" && j.status === "running" && j.question === body.question);
+        if (asked.card || making) return fail(c, 409, { error: "карточка из этого вопроса уже есть" });
+        const [subtopic = "", stepId = ""] = asked.step.split("/");
+        const prompt = buildCardPrompt(await loadStep(body.course, subtopic, stepId), asked);
+        const after = async ({ result }: { result: string }) => {
+          const { cards: drafts } = extractCards(result, 1);
+          if (!drafts.length) throw new Error("агент не дал карточку, попробуй ещё раз");
+          await updateProgressAndCards(dir, body.course, (p, cards) => {
+            const q = p.questions[body.question];
+            if (!q || q.at !== asked.at || q.card) return { progress: p, cards };
+            const from = { kind: "question" as const, at: q.at };
+            const added = addCards(p, cards, drafts, { step: q.step, from }, new Date());
+            const id = added.ids[0];
+            if (!id) throw new Error("карточка не прошла проверку, попробуй ещё раз");
+            const questions = [...added.progress.questions];
+            questions[body.question] = { ...q, card: id };
+            return { progress: { ...added.progress, questions }, cards: added.cards };
+          });
+        };
+        return c.json<AgentJob>(jobs.start(body, { prompt, question: body.question, after }), 202);
+      }
       if (body.kind !== "ask") return c.json<AgentJob>(jobs.start(body), 202);
 
       // Вопрос по слайду: записать вопрос → агент отвечает → ответ в тот же вопрос.
@@ -840,23 +869,15 @@ export function createApp({
         progress,
       });
       const after = async ({ result }: { result: string }) => {
-        // Блок карточки повторения в конце ответа: вырезаем, карточку сохраняем отдельно.
-        const { text: answer, cards: drafts } = extractCards(result, 1);
+        const answer = result.trim();
         if (!answer) throw new Error("агент вернул пустой ответ");
-        await updateProgressAndCards(dir, body.course, (p, cards) => {
+        await updateProgress(dir, body.course, (p) => {
           const q = p.questions[index];
           // Вопрос мог уже получить ответ через /review — тогда не трогаем.
-          if (!q || q.at !== asked?.at || q.text !== asked.text || q.answer) return { progress: p, cards };
-          const now = new Date();
-          const added = addCards(p, cards, drafts, { step: body.step, from: { kind: "question", at: q.at } }, now);
-          const questions = [...added.progress.questions];
-          questions[index] = {
-            ...q,
-            answer,
-            answeredAt: now.toISOString(),
-            ...(added.ids[0] ? { card: added.ids[0] } : {}),
-          };
-          return { progress: { ...added.progress, questions }, cards: added.cards };
+          if (!q || q.at !== asked?.at || q.text !== asked.text || q.answer) return p;
+          const questions = [...p.questions];
+          questions[index] = { ...q, answer, answeredAt: new Date().toISOString() };
+          return { ...p, questions };
         });
         return answer;
       };

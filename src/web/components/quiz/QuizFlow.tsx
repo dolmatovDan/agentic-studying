@@ -4,7 +4,7 @@ import { api } from "../../lib/api.ts";
 import { useAgentJob, useAgentStatus } from "../../lib/use-agent-job.ts";
 import { cn } from "../../lib/utils.ts";
 import { AgentJobPanel } from "../AgentJobPanel.tsx";
-import { CardMark } from "../CardMark.tsx";
+import { AddCard, CardMark } from "../CardMark.tsx";
 import { Markdown } from "../content/Markdown.tsx";
 import { AddStepAfter } from "./AddStepAfter.tsx";
 import { hasAttempts, lastAttempts, plural, type ReviewedQuestion, summarize } from "./quiz-data.ts";
@@ -762,6 +762,9 @@ function LearnerQuestions({
                 <div className="mt-2 rounded-r-lg border-l-[3px] border-accent bg-accent-soft px-3.5 py-2.5 text-[15px]">
                   <Markdown>{q.answer}</Markdown>
                 </div>
+                {!q.card && (
+                  <AddCard courseId={courseId} question={progress.questions.indexOf(q)} onProgress={onProgress} />
+                )}
               </details>
             ) : (
               <div className="mt-1 text-sm text-warn">

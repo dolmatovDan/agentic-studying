@@ -53,17 +53,31 @@ function setup(answer: (spec: RunSpec) => string) {
     await jobs.settled(job.id);
     return jobs.get(job.id) as AgentJob;
   };
-  return { app, jobs, specs, send, run };
+  const makeCard = async (question: number) => {
+    const res = await send("POST", "/api/agent/jobs", { kind: "card", course: "solana", question });
+    expect(res.status).toBe(202);
+    const job = (await res.json()) as AgentJob;
+    await jobs.settled(job.id);
+    return jobs.get(job.id) as AgentJob;
+  };
+  return { app, jobs, specs, send, run, makeCard };
 }
 
 describe("карточки повторения из вопросов ученика", () => {
-  it("ask: блок вырезан из ответа, карточка в cards.json и в очереди на завтра, видна в сессии в срок", async () => {
-    const { run, specs, send, app } = setup(() => `Потому что loader.\n\n${card("Где хранится состояние программы?")}`);
-    const job = await run({ kind: "ask", slide: 1, text: "Зачем нужен ProgramData?" });
-    expect(job.status).toBe("done");
-    expect(job.result).toBe("Потому что loader.");
-    expect(specs[0]?.prompt).toContain("=== КАРТОЧКА ===");
-    expect(specs[0]?.prompt).toContain("=== КАРТОЧКИ НЕТ ===");
+  it("ask карточку не делает; по просьбе — карточка в cards.json и в очереди на завтра, видна в сессии в срок", async () => {
+    const answers = ["Потому что loader.", card("Где хранится состояние программы?")];
+    const { run, makeCard, specs, send, app } = setup(() => answers.shift() as string);
+    await run({ kind: "ask", slide: 1, text: "Зачем нужен ProgramData?" });
+    expect(specs[0]?.prompt).not.toContain("КАРТОЧКА");
+    expect(readProgress().questions.at(-1)?.card).toBeUndefined();
+    expect(existsSync(cardsFile())).toBe(false);
+
+    const question = readProgress().questions.length - 1;
+    const make = () => send("POST", "/api/agent/jobs", { kind: "card", course: "solana", question });
+    expect((await makeCard(question)).status).toBe("done");
+    expect(specs[1]?.prompt).toContain("> Зачем нужен ProgramData?");
+    expect(specs[1]?.prompt).toContain("> Потому что loader.");
+    expect((await make()).status).toBe(409);
 
     const p = readProgress();
     const q = p.questions.at(-1);
@@ -107,21 +121,21 @@ describe("карточки повторения из вопросов учени
     expect(((await stats.json()) as StatsResponse).skipped).toEqual([]);
   });
 
-  it("«карточки нет» и битый блок: ответ сохраняется, карточки нет, задача без ошибки", async () => {
-    const answers = ["Кнопка справа.\n\n=== КАРТОЧКИ НЕТ ===", "Ответ.\n\n=== КАРТОЧКА ===\nВОПРОС: обрыв"];
-    const { run } = setup(() => answers.shift() as string);
-    expect((await run({ kind: "ask", text: "Где кнопка?" })).status).toBe("done");
-    expect(readProgress().questions.at(-1)?.answer).toBe("Кнопка справа.");
-    expect((await run({ kind: "ask", text: "Ещё вопрос" })).status).toBe("done");
-    const q = readProgress().questions.at(-1);
-    expect(q?.answer).toBe("Ответ.");
-    expect(q?.card).toBeUndefined();
+  it("битый блок — ошибка задачи, карточки нет; вопрос без ответа — 422", async () => {
+    const answers = ["Ответ.", "=== КАРТОЧКА ===\nВОПРОС: обрыв"];
+    const { run, makeCard, send } = setup(() => answers.shift() as string);
+    await run({ kind: "ask", text: "Почему так?" });
+    const question = readProgress().questions.length - 1;
+    expect((await makeCard(question)).status).toBe("error");
+    expect(readProgress().questions[question]?.card).toBeUndefined();
     expect(existsSync(cardsFile())).toBe(false);
+    expect((await send("POST", "/api/agent/jobs", { kind: "card", course: "solana", question: 999 })).status).toBe(422);
   });
 
   it("DELETE карточки: убирает из cards.json, очереди и вопроса; повторно — 404", async () => {
-    const { run, send, app } = setup(() => `Ответ.\n${card("Вопрос на понимание?")}`);
+    const { run, makeCard, send, app } = setup(() => card("Вопрос на понимание?"));
     await run({ kind: "ask", text: "Почему так?" });
+    await makeCard(readProgress().questions.length - 1);
     const id = readCards().cards[0]?.id as string;
     const list = (await (await app.request("/api/courses/solana/cards")).json()) as CourseCards;
     expect(list.cards.map((c) => c.id)).toEqual([id]);

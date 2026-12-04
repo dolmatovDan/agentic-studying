@@ -122,7 +122,8 @@ export type AgentJobKind =
   | "grade"
   | "mistake"
   | "ask-card"
-  | "explain";
+  | "explain"
+  | "card";
 
 /** `POST /api/agent/jobs` */
 export type AgentJobRequest =
@@ -169,7 +170,9 @@ export type AgentJobRequest =
       history?: { q: string; a: string }[];
     }
   /** «Объясни сам»: агент разбирает объяснение шага своими словами, сервер пишет отзыв и карточки. */
-  | { kind: "explain"; course: string; step: string; text: string };
+  | { kind: "explain"; course: string; step: string; text: string }
+  /** Карточка повторения из вопроса ученика (индекс в progress.questions) — по его просьбе. */
+  | { kind: "card"; course: string; question: number };
 
 /** Материалы к теме: ссылки и загруженные файлы (`ref` из `POST /api/materials`). */
 export type Materials = { urls?: string[]; files?: string[] };

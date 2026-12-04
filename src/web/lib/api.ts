@@ -110,6 +110,7 @@ export const api = {
   agentStatus: () => get<AgentStatusResponse>("/agent/status"),
   agentJobs: (course?: string) =>
     get<AgentJob[]>(`/agent/jobs${course ? `?course=${encodeURIComponent(course)}` : ""}`),
+  agentJob: (id: string) => get<AgentJob>(`/agent/jobs/${id}`),
   startJob: (body: AgentJobRequest) => request<AgentJob>("/agent/jobs", { method: "POST", body }),
   cancelJob: (id: string) => request<AgentJob>(`/agent/jobs/${id}`, { method: "DELETE" }),
 };

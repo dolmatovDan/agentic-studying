@@ -76,7 +76,7 @@ export const LearnerQuestion = z.object({
   at: IsoDateTime,
   answer: Markdown.optional(),
   answeredAt: IsoDateTime.optional(),
-  /** Карточка повторения, которую агент сделал из этого вопроса (cards.json). */
+  /** Карточка повторения, сделанная из этого вопроса по просьбе ученика (cards.json). */
   card: CardId.optional(),
 });
 
