@@ -44,8 +44,8 @@ export function Dock({
         <div className="flex items-center gap-2">
           {view === "slides" ? (
             <>
-              <span className="text-[11px] text-muted" title="← → — слайды, ⌥← ⌥→ — шаги">
-                ← → · ⌥ шаги
+              <span className="text-[11px] text-muted" title="← → — слайды, ⌥↑ ⌥↓ — шаги">
+                ← → · ⌥↑↓ шаги
               </span>
               <NavButton disabled={slide === 0} onClick={onPrev}>
                 Назад
