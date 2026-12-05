@@ -28,6 +28,24 @@ export function nextPlannedStep(
   return { ref, generated: new Set(generated).has(stepKey(ref)) };
 }
 
+/** Ближайший сгенерированный шаг до или после текущего (⌥← / ⌥→); несгенерированные пропускаются. */
+export function adjacentStep(
+  course: Course,
+  generated: Iterable<string>,
+  current: StepRef,
+  dir: -1 | 1,
+): StepRef | undefined {
+  const all = planOrder(course);
+  const gen = new Set(generated);
+  const i = all.findIndex((r) => r.subtopic === current.subtopic && r.step === current.step);
+  if (i < 0) return undefined;
+  for (let j = i + dir; j >= 0 && j < all.length; j += dir) {
+    const r = all[j] as StepRef;
+    if (gen.has(stepKey(r))) return r;
+  }
+  return undefined;
+}
+
 /** Статус шага в оглавлении: пройден, текущий, доступен (сгенерирован), закрыт (не сгенерирован). */
 export type OutlineStatus = "done" | "now" | "open" | "locked";
 
