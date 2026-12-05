@@ -248,10 +248,10 @@ function Player({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // ⌥← / ⌥→ — соседний шаг. Работает и с фокусом в чате (там это лишь прыжок по словам).
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      // ⌥↑ / ⌥↓ — соседний шаг (как в оглавлении). Работает и с фокусом в чате.
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
-        const to = adjacentStep(course, generated, at, e.key === "ArrowLeft" ? -1 : 1);
+        const to = adjacentStep(course, generated, at, e.key === "ArrowUp" ? -1 : 1);
         if (to) window.location.hash = stepHref(courseId, to.subtopic, to.step);
         return;
       }

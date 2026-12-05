@@ -28,7 +28,7 @@ export function nextPlannedStep(
   return { ref, generated: new Set(generated).has(stepKey(ref)) };
 }
 
-/** Ближайший сгенерированный шаг до или после текущего (⌥← / ⌥→); несгенерированные пропускаются. */
+/** Ближайший сгенерированный шаг до или после текущего (⌥↑ / ⌥↓); несгенерированные пропускаются. */
 export function adjacentStep(
   course: Course,
   generated: Iterable<string>,
