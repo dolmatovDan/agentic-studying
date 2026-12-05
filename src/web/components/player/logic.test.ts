@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Course, Progress } from "../../../schema/index.ts";
 import {
-  adjacentStep,
   applyStepPatch,
   dueReviews,
   localToday,
@@ -36,16 +35,6 @@ const progress = (p: Partial<Progress> = {}): Progress => ({
   reviewQueue: [],
   explanations: {},
   ...p,
-});
-
-describe("adjacentStep", () => {
-  const gen = ["a/01", "a/02", "b/01"];
-  it("соседний сгенерированный шаг, через границу подтемы и мимо несгенерированных", () => {
-    expect(adjacentStep(course, gen, { subtopic: "a", step: "02" }, 1)).toEqual({ subtopic: "b", step: "01" });
-    expect(adjacentStep(course, gen, { subtopic: "b", step: "01" }, -1)).toEqual({ subtopic: "a", step: "02" });
-    expect(adjacentStep(course, gen, { subtopic: "a", step: "01" }, -1)).toBeUndefined();
-    expect(adjacentStep(course, gen, { subtopic: "b", step: "01" }, 1)).toBeUndefined();
-  });
 });
 
 describe("nextPlannedStep", () => {

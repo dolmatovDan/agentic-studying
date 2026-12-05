@@ -12,7 +12,7 @@ import { ErrorBox } from "../ErrorBox.tsx";
 import { QuizFlow } from "../quiz/QuizFlow.tsx";
 import { SlideView } from "../slides/SlideView.tsx";
 import { Dock } from "./Dock.tsx";
-import { adjacentStep, applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
+import { applyStepPatch, nextPlannedStep, resumeSlide, type StepRef, stepKey } from "./logic.ts";
 import { Outline } from "./Outline.tsx";
 import { type Quote, type QuoteArea, SelectionAsk, selectedQuote } from "./SelectionAsk.tsx";
 import { SidePanel } from "./SidePanel.tsx";
@@ -248,11 +248,11 @@ function Player({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // ⌥↑ / ⌥↓ — соседний шаг (как в оглавлении). Работает и с фокусом в чате.
+      // ⌥↑ / ⌥↓ — предыдущий / следующий слайд. Работает и с фокусом в чате.
       if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         e.preventDefault();
-        const to = adjacentStep(course, generated, at, e.key === "ArrowUp" ? -1 : 1);
-        if (to) window.location.hash = stepHref(courseId, to.subtopic, to.step);
+        if (e.key === "ArrowUp") prev();
+        else next();
         return;
       }
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
@@ -271,7 +271,7 @@ function Player({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, prev, toggleOutline, toggleSide, askAbout, focusAsk, quoteAreas, view, course, generated, at, courseId]);
+  }, [next, prev, toggleOutline, toggleSide, askAbout, focusAsk, quoteAreas, view]);
 
   if (!subtopic) return <ErrorBox error={new Error(`В курсе нет подтемы ${at.subtopic}`)} />;
   const current = step.slides[slide];
