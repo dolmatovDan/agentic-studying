@@ -481,7 +481,10 @@ function OpenReview({
         <b>Эталон:</b>
         <Markdown>{question.reference}</Markdown>
       </Ref>
-      <ul className="mt-2 grid list-none gap-1.5 pl-0 text-[14.5px]">
+      <div className="mt-3 text-xs text-muted">
+        Что должно быть в ответе — отметь, что у тебя было (для себя, на оценку не влияет):
+      </div>
+      <ul className="mt-1.5 grid list-none gap-1.5 pl-0 text-[14.5px]">
         {question.rubric.map((r, i) => (
           <li key={r}>
             <label className="flex cursor-pointer items-start gap-2">
@@ -492,7 +495,7 @@ function OpenReview({
                 disabled={!a}
                 onChange={() => toggle(i)}
               />
-              {r}
+              <Markdown className="min-w-0 [&_p]:m-0">{r}</Markdown>
             </label>
           </li>
         ))}
