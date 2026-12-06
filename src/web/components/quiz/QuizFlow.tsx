@@ -433,8 +433,14 @@ function OpenReview({
   explaining: boolean;
 }) {
   const a = item.attempt;
-  const saved = a?.selfRubric ?? [];
-  const [ticks, setTicks] = useState(saved);
+  // Свои отметки ученика; пока их нет — отметки агента из проверки (rubricMet).
+  const agentMet = a?.review?.rubricMet ?? [];
+  // Пустые свои отметки не перекрывают агента (раньше [] писалось и без касания галочек).
+  const mine = a?.selfRubric?.length ? a.selfRubric : undefined;
+  const saved = mine ?? agentMet;
+  const [own, setOwn] = useState<number[]>();
+  const ticks = own ?? saved;
+  const setTicks = setOwn;
   const [error, setError] = useState<string>();
   const seq = useRef(0);
 
@@ -449,7 +455,7 @@ function OpenReview({
       if (my === seq.current) onProgress(p);
     } catch (e) {
       if (my === seq.current) {
-        setTicks(saved);
+        setTicks(undefined);
         setError((e as Error).message);
       }
     }
@@ -482,7 +488,9 @@ function OpenReview({
         <Markdown>{question.reference}</Markdown>
       </Ref>
       <div className="mt-3 text-xs text-muted">
-        Что должно быть в ответе — отметь, что у тебя было (для себя, на оценку не влияет):
+        {review && !mine && own === undefined
+          ? "Что должно быть в ответе — галочки поставил агент при проверке, поправь, если не согласен:"
+          : "Что должно быть в ответе — отметь, что у тебя было (для себя, на оценку не влияет):"}
       </div>
       <ul className="mt-1.5 grid list-none gap-1.5 pl-0 text-[14.5px]">
         {question.rubric.map((r, i) => (
@@ -495,7 +503,14 @@ function OpenReview({
                 disabled={!a}
                 onChange={() => toggle(i)}
               />
-              <Markdown className="min-w-0 [&_p]:m-0">{r}</Markdown>
+              <span className="min-w-0">
+                <Markdown className="inline [&_p]:inline [&_p]:m-0">{r}</Markdown>
+                {review && agentMet.includes(i) && (
+                  <span className="ml-2 whitespace-nowrap text-xs text-ok" title="Агент засчитал этот пункт">
+                    ✓ агент
+                  </span>
+                )}
+              </span>
             </label>
           </li>
         ))}
