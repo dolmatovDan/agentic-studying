@@ -173,7 +173,7 @@ function QuizScreen({
                     state={d.answer === i ? "sel" : undefined}
                     onClick={() => set(q.id, { answer: i })}
                   >
-                    {o}
+                    <Markdown className="min-w-0 flex-1 [&_p]:m-0">{o}</Markdown>
                   </Option>
                 ))}
               </div>
@@ -400,7 +400,7 @@ function McqReview({
             letter={KEYS[i] ?? String(i + 1)}
             state={i === question.answer ? "right" : i === a.answer ? "wrong" : undefined}
           >
-            {o}
+            <Markdown className="min-w-0 flex-1 [&_p]:m-0">{o}</Markdown>
           </Option>
         ))}
       </div>

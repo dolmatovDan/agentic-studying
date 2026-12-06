@@ -38,7 +38,7 @@ export function PretestSlide({ slide, choice, onChoice }: Props) {
               >
                 {KEYS[i]}
               </span>
-              <span>{option}</span>
+              <Markdown className="min-w-0 flex-1 [&_p]:m-0">{option}</Markdown>
             </button>
           );
         })}
