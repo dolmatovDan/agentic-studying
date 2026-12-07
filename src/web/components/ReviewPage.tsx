@@ -10,6 +10,7 @@ import { useTitle } from "../lib/use-title.ts";
 import { CardChat } from "./CardChat.tsx";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
+import { plural } from "./player/logic.ts";
 
 const REASON: Record<string, string> = {
   sure_wrong: "уверенно ошибся",
@@ -115,7 +116,12 @@ export function ReviewPage() {
           {total > cards.length && ` (всего на сегодня ${total})`}
         </span>
         <span className="flex-1" />
-        {last && <span>прошлый: {last.days <= 1 ? "вернётся завтра" : `вернётся через ${last.days} дн.`}</span>}
+        {last && (
+          <span title="Интервал повторения: верный ответ отодвигает вопрос дальше, ошибка — возвращает завтра">
+            Предыдущий вопрос спрошу снова{" "}
+            {last.days <= 1 ? "завтра" : `через ${last.days} ${plural(last.days, ["день", "дня", "дней"])}`}
+          </span>
+        )}
       </div>
       <div className="mb-5 h-1 overflow-hidden rounded bg-line">
         <div className="h-full bg-accent transition-all" style={{ width: `${(index / cards.length) * 100}%` }} />
