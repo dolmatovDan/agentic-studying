@@ -5,6 +5,7 @@ import { onCoursesChanged, onReviewChanged } from "@/lib/courses-events.ts";
 import { useFetch } from "@/lib/use-fetch.ts";
 import { courseHref, homeHref, lecturesHref, reviewHref, statsHref } from "@/lib/use-hash-route.ts";
 import { cn } from "@/lib/utils.ts";
+import type { CourseSummary } from "../../lib/api.ts";
 import { ErrorBox } from "./ErrorBox.tsx";
 
 export type Section = "stats" | "review" | "lectures";
@@ -14,13 +15,25 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
   const [due, reloadDue] = useFetch(api.review, []);
   useEffect(() => onCoursesChanged(reload), [reload]);
   // Тихо, без «загрузки»: перечитываем только число.
-  useEffect(() => onReviewChanged(() => reloadDue()), [reloadDue]);
+  // Сдал квиз — меняется и счётчик повторения, и «пройдено» у курса.
+  useEffect(
+    () =>
+      onReviewChanged(() => {
+        reloadDue();
+        reload();
+      }),
+    [reloadDue, reload],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: счётчик обновляется при смене раздела
   useEffect(() => reloadDue(), [section]);
   // Пока счётчик перечитывается, показываем прежнее число, а не пустоту.
   const lastDue = useRef(0);
   if (due.status === "ok") lastDue.current = due.data.total;
   const dueCount = lastDue.current;
+  // Перечитываем список тихо: пока грузится — показываем прежний.
+  const lastList = useRef<Extract<typeof state, { status: "ok" }>>(undefined);
+  if (state.status === "ok") lastList.current = state;
+  const list = state.status === "loading" && lastList.current ? lastList.current : state;
 
   const nav = (href: string, label: string, active: boolean, badge?: number) => (
     <a
@@ -49,16 +62,16 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
         </Button>
       </div>
 
-      {state.status === "loading" && <p className="text-sm text-muted">Загрузка…</p>}
-      {state.status === "error" && <ErrorBox error={state.error} />}
-      {state.status === "ok" && (
+      {list.status === "loading" && <p className="text-sm text-muted">Загрузка…</p>}
+      {list.status === "error" && <ErrorBox error={list.error} />}
+      {list.status === "ok" && (
         <>
-          {state.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
+          {list.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
           <a href={homeHref()} className="mb-2 block rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
             + Новый курс
           </a>
           <ul className="grid gap-1">
-            {state.data.courses.map((c) => (
+            {list.data.courses.map((c) => (
               <li key={c.id}>
                 <a
                   href={courseHref(c.id)}
@@ -69,14 +82,14 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
                 >
                   <div className="font-medium">{c.title}</div>
                   <div className="mt-0.5 text-[13px] text-muted">
-                    сгенерировано {c.generated} из {c.planned}
+                    пройдено {c.done} из {c.planned}
                   </div>
-                  <Meter value={c.generated} max={c.planned} />
+                  <Meter steps={c.steps} />
                 </a>
               </li>
             ))}
           </ul>
-          {state.data.invalid.map((c) => (
+          {list.data.invalid.map((c) => (
             <div key={c.id} className="mt-3">
               <ErrorBox error={new Error(`${c.id}: course.json не прошёл схему`)} />
             </div>
@@ -87,12 +100,19 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
   );
 }
 
-function Meter({ value, max }: { value: number; max: number }) {
+const SEGMENT = { done: "bg-accent", generated: "bg-muted/60", planned: "bg-line" } as const;
+
+/** Шкала по шагам плана: пройден — цвет акцента, сгенерирован — серый, ещё нет — тёмный. */
+function Meter({ steps }: { steps: CourseSummary["steps"] }) {
+  const generated = steps.filter((s) => s !== "planned").length;
   return (
-    <div className="mt-1.5 flex gap-1">
-      {Array.from({ length: max }, (_, i) => (
+    <div
+      className="mt-1.5 flex gap-1"
+      title={`Пройдено ${steps.filter((s) => s === "done").length}, сгенерировано ${generated} из ${steps.length}`}
+    >
+      {steps.map((s, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: отрезки шкалы не переупорядочиваются
-        <span key={i} className={cn("h-1 flex-1 rounded-sm", i < value ? "bg-accent" : "bg-line")} />
+        <span key={i} className={cn("h-1 flex-1 rounded-sm", SEGMENT[s])} />
       ))}
     </div>
   );

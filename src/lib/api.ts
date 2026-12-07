@@ -10,6 +10,10 @@ export type CourseSummary = {
   generated: number;
   /** Сколько шагов в плане курса. */
   planned: number;
+  /** Сколько шагов пройдено (квиз сдан). */
+  done: number;
+  /** Состояние каждого шага плана по порядку — для шкалы в списке курсов. */
+  steps: ("done" | "generated" | "planned")[];
 };
 
 export type CourseListResponse = {

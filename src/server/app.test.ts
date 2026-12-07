@@ -18,7 +18,7 @@ describe("GET /api/courses", () => {
     expect(status).toBe(200);
     expect(body.invalid).toEqual([]);
     expect(body.courses).toEqual([
-      expect.objectContaining({ id: "solana", title: "Solana", generated: 2, planned: 4 }),
+      expect.objectContaining({ id: "solana", title: "Solana", generated: 2, planned: 4, done: 1 }),
     ]);
   });
 });

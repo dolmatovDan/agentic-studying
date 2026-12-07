@@ -3,7 +3,7 @@
  * Идентификаторы в путях проверяются до обращения к диску (Slug / StepId),
  * поэтому выйти за пределы LEARNING_DIR через параметры нельзя.
  */
-import { existsSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { z } from "zod";
@@ -65,8 +65,29 @@ export function generatedSteps(courseDir: string, course: Course): string[] {
   return keys;
 }
 
+/** Статусы шагов из progress.json; битый или отсутствующий прогресс — пусто. */
+function doneSteps(courseDir: string): Set<string> {
+  try {
+    const p = Progress.safeParse(JSON.parse(readFileSync(join(courseDir, "progress.json"), "utf8")));
+    if (!p.success) return new Set();
+    return new Set(Object.entries(p.data.steps).flatMap(([k, s]) => (s.status === "done" ? [k] : [])));
+  } catch {
+    return new Set();
+  }
+}
+
 export function summarize(courseDir: string, course: Course): CourseSummary {
+  const generated = new Set(generatedSteps(courseDir, course));
+  const done = doneSteps(courseDir);
+  const steps = course.subtopics.flatMap((sub) =>
+    sub.steps.map((st) => {
+      const key = `${sub.id}/${st.id}`;
+      return done.has(key) ? ("done" as const) : generated.has(key) ? ("generated" as const) : ("planned" as const);
+    }),
+  );
   return {
+    done: steps.filter((s) => s === "done").length,
+    steps,
     id: course.id,
     title: course.title,
     description: course.description,
