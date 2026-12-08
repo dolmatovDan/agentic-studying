@@ -4,6 +4,8 @@ dist/
 .env
 .agent-home/
 .data/
+# курсы по умолчанию (LEARNING_DIR не задан) — данные, не код
+learning/
 
 # worktree-и субагентов Claude Code
 .claude/worktrees/

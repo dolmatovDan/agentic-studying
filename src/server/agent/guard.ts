@@ -4,7 +4,7 @@
  * разрешений в ~/.claude/settings.json.
  *
  * - читать — только внутри readRoots (vault, код, временная папка);
- * - писать файлы — только внутри writeRoots (~/brain/learning, временная папка);
+ * - писать файлы — только внутри writeRoots (LEARNING_DIR, временная папка);
  * - Bash — только команды из белого списка: чтение, git только на чтение
  *   и npm-скрипты приложения (validate, lesson:context, review:*).
  */

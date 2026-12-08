@@ -23,7 +23,7 @@ const envFile = join(appDir, ".env");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 function resolveLearningDir(value = process.env.LEARNING_DIR): string {
-  if (!value) return join(homedir(), "brain", "learning");
+  if (!value) return join(appDir, "learning");
   if (value === "~" || value.startsWith("~/")) return join(homedir(), value.slice(1));
   return resolve(value);
 }

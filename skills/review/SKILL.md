@@ -13,8 +13,10 @@ description: Разобрать мои ответы в уроках agentic-stud
 
 ## Пути
 
-- Приложение: `/Users/dandolmatov/code/agentic-studying` (дальше `APP`).
-- Курсы: `~/brain/learning/<курс>/` (дальше `LEARN`): `course.json`, `<подтема>/NN.json`
+- Приложение (дальше `APP`): если путь не назван в задаче — `realpath <папка этого скила>/../..`
+  (скил лежит в `APP/skills/review`, а в `~/.claude/skills` обычно подключён симлинком).
+- Курсы (дальше `LEARN`) — `LEARNING_DIR` из `APP/.env`, если он задан, иначе `APP/learning`;
+  папка над ней — `VAULT`. Внутри: `<курс>/course.json`, `<подтема>/NN.json`
   (шаги — там вопросы, эталоны, критерии и слайды), `progress.json` (мои ответы).
 - `progress.json` **руками не правь** — только через `review:apply`.
 
@@ -22,14 +24,14 @@ description: Разобрать мои ответы в уроках agentic-stud
 
 1. **Что проверять.** `/review` — все курсы, `/review <курс>` — один.
    ```bash
-   npm --prefix /Users/dandolmatov/code/agentic-studying run -s review:pending -- ~/brain/learning/<курс> [...]
+   npm --prefix APP run -s review:pending -- LEARN/<курс> [...]
    ```
-   Для всех курсов передай все папки `~/brain/learning/*/`. Скрипт печатает открытые
+   Для всех курсов передай все папки `LEARN/*/`. Скрипт печатает открытые
    ответы (`attempt N`) с вопросом, эталоном, критериями и моим ответом и мои вопросы
    без ответа (`question N`). Индексы `N` — это то, что пойдёт в результаты.
    Если проверять нечего — так и скажи, на этом всё.
 2. **Контекст.** Для вопроса или спорного ответа открой шаг (`LEARN/<курс>/<подтема>/NN.json`)
-   и его источники (vault: `~/brain/<путь>`, web — документация), чтобы отвечать по
+   и его источники (vault: `VAULT/<путь>`, web — документация), чтобы отвечать по
    материалу урока, а не в отрыве от него.
 3. **Проверка** — по правилам ниже. Результаты — JSON-файл во временной папке:
    ```json
@@ -44,7 +46,7 @@ description: Разобрать мои ответы в уроках agentic-stud
    ```
 4. **Запись:**
    ```bash
-   npm --prefix /Users/dandolmatov/code/agentic-studying run -s review:apply -- ~/brain/learning/<курс> <results.json>
+   npm --prefix APP run -s review:apply -- LEARN/<курс> <results.json>
    ```
    Один вызов на курс. Ошибка — исправь JSON и повтори (до успешной записи ничего не меняется).
 5. **Отчёт** (ниже).

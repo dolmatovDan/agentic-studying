@@ -11,9 +11,12 @@ description: Сгенерировать учебный урок для плее�
 
 ## Пути
 
-- Приложение: `/Users/dandolmatov/code/agentic-studying` (дальше `APP`).
-- Курсы: `~/brain/learning/<курс>/` (дальше `LEARN`). Это папка в Obsidian-vault
-  `~/brain` (дальше `VAULT`).
+- Приложение (дальше `APP`): если путь не назван в задаче — `realpath <папка этого скила>/../..`
+  (скил лежит в `APP/skills/lesson`, а в `~/.claude/skills` обычно подключён симлинком).
+- Курсы (дальше `LEARN`) — `LEARNING_DIR` из `APP/.env`, если он задан, иначе `APP/learning`.
+  `~` в начале — домашняя папка. Папка над `LEARN` — `VAULT` (заметки ученика: конспекты, вики;
+  их может и не быть).
+- Ученик — `LEARN/learner.md`: кто учится, уровень, как с ним говорить. Прочитай перед работой.
 - Формат: Zod-схемы `APP/src/schema/*.ts` (читай их — там комментарии к каждому
   полю) и JSON Schema `APP/schema/*.schema.json`.
 - Эталон: `APP/examples/solana/` — так выглядит хороший курс и шаг.
@@ -99,7 +102,7 @@ LEARN/<курс>/
 
 1. Сводка по курсу:
    ```bash
-   npm --prefix /Users/dandolmatov/code/agentic-studying run -s lesson:context -- ~/brain/learning/<курс> [<подтема>/<NN>]
+   npm --prefix APP run -s lesson:context -- LEARN/<курс> [<подтема>/<NN>]
    ```
    Там: план со статусами, какой шаг генерировать, что уже пройдено (не повторять),
    очередь повторения с ответами ученика, открытые вопросы ученика.
@@ -155,7 +158,7 @@ LEARN/<курс>/
 ## Проверка — обязательна
 
 ```bash
-npm --prefix /Users/dandolmatov/code/agentic-studying run -s validate -- ~/brain/learning/<курс>
+npm --prefix APP run -s validate -- LEARN/<курс>
 ```
 
 Исправляй файл, пока не будет `✓`. Предупреждения (`⚠`) тоже исправляй, если они про
@@ -168,7 +171,7 @@ npm --prefix /Users/dandolmatov/code/agentic-studying run -s validate -- ~/brain
   куда идём; для шага — заголовок, число слайдов и вопросов, к какой цели ведёт,
   на какие источники опирается;
 - какие вопросы из очереди повторения вошли в квиз;
-- как открыть: `cd /Users/dandolmatov/code/agentic-studying && npm run dev`, затем
+- как открыть: `cd APP && npm run dev`, затем
   `http://localhost:5173/#/courses/<курс>/steps/<подтема>/<NN>`;
 - в чём не уверен (факты без источника, спорные упрощения).
 
@@ -176,4 +179,4 @@ npm --prefix /Users/dandolmatov/code/agentic-studying run -s validate -- ~/brain
 
 - Не трогать `progress.json` и уже пройденные шаги.
 - Не менять схему и код приложения. Если формату чего-то не хватает — скажи мне.
-- Не коммитить: vault коммитит сам себя (obsidian-git).
+- Не коммитить файлы курсов: папка с курсами — данные ученика, а не репозиторий приложения.
