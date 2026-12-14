@@ -6,6 +6,8 @@ dist/
 .data/
 # курсы по умолчанию (LEARNING_DIR не задан) — данные, не код
 learning/
+/lectures/
+/llm_wiki/
 
 # worktree-и субагентов Claude Code
 .claude/worktrees/
