@@ -8,7 +8,11 @@ function NoteBody({ lectureKey }: { lectureKey: string }) {
   const [state] = useFetch(() => api.lectureNote(lectureKey), [lectureKey]);
   if (state.status === "loading") return <p className="text-muted">Загрузка…</p>;
   if (state.status === "error") return <ErrorBox error={state.error} />;
-  return <Markdown className="leading-relaxed">{state.data.markdown}</Markdown>;
+  return (
+    <Markdown lecture className="leading-relaxed [&_[data-section]]:scroll-mt-5">
+      {state.data.markdown}
+    </Markdown>
+  );
 }
 
 export function LectureNote({ lectureKey, path, title }: { lectureKey: string; path: string; title?: string }) {

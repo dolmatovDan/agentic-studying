@@ -6,8 +6,10 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "./CodeBlock.tsx";
+import { lectureLinks } from "./lecture-links.ts";
 
 const remarkPlugins = [remarkGfm, remarkMath];
+const lecturePlugins = [...remarkPlugins, lectureLinks];
 const rehypePlugins = [rehypeKatex];
 
 /** Текст и язык из hast-узла `<pre><code class="language-x">…</code></pre>`. */
@@ -24,14 +26,29 @@ function fencedCode(pre: Element | undefined): { code: string; lang: string } {
 
 const components: Components = {
   p: ({ node: _, ...props }) => <p className="mb-3.5 last:mb-0" {...props} />,
-  a: ({ node: _, ...props }) => (
-    <a
-      className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
-      target="_blank"
-      rel="noreferrer"
-      {...props}
-    />
-  ),
+  a: ({ node, ...props }) =>
+    typeof node?.properties["data-jump"] === "string" ? (
+      <button
+        data-jump={node.properties["data-jump"]}
+        type="button"
+        className="text-left text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+        onClick={({ currentTarget }) => {
+          const note = currentTarget.closest("[data-lecture]");
+          const section = note?.querySelector<HTMLElement>(`[data-section="${currentTarget.dataset.jump}"]`);
+          section?.focus({ preventScroll: true });
+          section?.scrollIntoView({ block: "start" });
+        }}
+      >
+        {props.children}
+      </button>
+    ) : (
+      <a
+        className="text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+        target="_blank"
+        rel="noreferrer"
+        {...props}
+      />
+    ),
   strong: ({ node: _, ...props }) => <strong className="font-semibold text-text" {...props} />,
   ul: ({ node: _, ...props }) => <ul className="mb-3.5 list-disc space-y-1 pl-6 last:mb-0" {...props} />,
   ol: ({ node: _, ...props }) => <ol className="mb-3.5 list-decimal space-y-1 pl-6 last:mb-0" {...props} />,
@@ -69,10 +86,26 @@ const components: Components = {
  * Markdown урока: GFM и формулы KaTeX (`$…$`, `$$…$$`). Сырой HTML не рендерится.
  * Цвет текста наследуется — так карточки и заметки задают свой (например, `text-muted`).
  */
-export function Markdown({ children, className }: { children: string; className?: string }) {
+export function Markdown({
+  children,
+  className,
+  lecture,
+}: {
+  children: string;
+  className?: string;
+  lecture?: boolean;
+}) {
   return (
-    <div className={cn("break-words [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto", className)}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} skipHtml>
+    <div
+      data-lecture={lecture}
+      className={cn("break-words [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto", className)}
+    >
+      <ReactMarkdown
+        remarkPlugins={lecture ? lecturePlugins : remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        components={components}
+        skipHtml
+      >
         {children}
       </ReactMarkdown>
     </div>
