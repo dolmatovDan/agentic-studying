@@ -48,8 +48,13 @@ async function locateCodex(env: NodeJS.ProcessEnv): Promise<string> {
 function instructions(o: Options, mode: RunSpec["mode"]) {
   const paths = `APP = ${o.appDir}\nLEARN = ${o.learningDir}\nVAULT = ${dirname(o.learningDir)}`;
   if (mode === "answer") return `${paths}\nОтветь в формате задания. Файлы доступны только для чтения.`;
+  const node = `"${process.execPath}" --import "${import.meta.resolve("tsx")}"`;
   return `${studyContext(o.appDir, o.learningDir)}
 Запрос из учебного плеера. Для /lesson или /review прочитай и выполни соответствующую инструкцию APP/skills/<lesson или review>/SKILL.md и её ссылки. Используй APP, LEARN и VAULT выше.
+Для npm-команд из инструкции используй Node.js плеера напрямую, с абсолютными путями:
+lesson:context — ${node} "${join(o.appDir, "scripts", "lesson-context.ts")}" <папка курса> [шаг]
+validate — ${node} "${join(o.appDir, "scripts", "validate.ts")}" <папка курса>
+review:pending и review:apply — ${node} "${join(o.appDir, "scripts", "review.ts")}" pending|apply <аргументы>
 Запиши результат в LEARN, пройди проверку из инструкции. Уточнений у пользователя не запрашивай. Заверши кратким отчётом по-русски.`;
 }
 
