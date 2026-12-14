@@ -99,7 +99,7 @@ export type AppOptions = {
   learningDir: string;
   /** Папка собранного фронтенда. Если задана — сервер отдаёт его (режим `npm start`). */
   staticDir?: string;
-  /** Агент (Claude Agent SDK). Без него ручки /api/agent отвечают «не настроен». */
+  /** Выбранный агент. Без него ручки /api/agent отвечают «не настроен». */
   agent?: { jobs?: JobManager; status: AgentStatusResponse; maxBudgetUsd?: number };
   /** Временная папка для загруженных PDF (до перевода в markdown). */
   uploadsDir?: string;
@@ -615,7 +615,8 @@ export function createApp({
         const m = resolveMaterials(body.materials, { learningDir, uploadsDir });
         const prompt = describe(body).prompt + materialsPrompt(m, join(learningDir, ".."));
         // Перевод PDF скилом /pdf2md — отдельная работа: на каждый PDF лимит больше.
-        const budgetUsd = m.pdfs.length ? (agent?.maxBudgetUsd ?? 3) + 2 * m.pdfs.length : undefined;
+        const budgetUsd =
+          m.pdfs.length && agent?.maxBudgetUsd !== undefined ? agent.maxBudgetUsd + 2 * m.pdfs.length : undefined;
         return c.json<AgentJob>(
           jobs.start(body, { prompt, budgetUsd, onSettled: () => cleanupUploads(m.cleanup) }),
           202,

@@ -279,9 +279,10 @@ export type AgentJob = {
 
 /** `GET /api/agent/status` */
 export type AgentStatusResponse = {
+  provider?: string;
   configured: boolean;
   model: string;
-  /** Откуда учётные данные: «вход ant (Console)» или «API-ключ из .env». */
+  /** Откуда учётные данные: вход в CLI или API-ключ. */
   auth?: string;
   /** Почему агент недоступен (нет ключа и т.п.). */
   reason?: string;
@@ -296,6 +297,7 @@ export type AgentSseEvent = "job" | "event";
 
 /** Строка `.data/agent-usage.jsonl`: одна завершённая задача агента. */
 export type AgentUsageRecord = {
+  provider?: string;
   at: string;
   kind: AgentJobKind;
   course?: string;
@@ -381,10 +383,10 @@ export type StatsResponse = {
     due: WeakSpot[];
   };
   agent: {
-    monthUsd: number;
-    totalUsd: number;
+    monthUsd: number | null;
+    totalUsd: number | null;
     jobs: number;
-    byKind: { kind: AgentJobKind; count: number; costUsd: number }[];
+    byKind: { kind: AgentJobKind; count: number; costUsd: number | null }[];
   };
   /** Курсы, пропущенные из-за ошибок схемы. */
   skipped: string[];

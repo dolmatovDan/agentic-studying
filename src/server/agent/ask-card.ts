@@ -48,7 +48,7 @@ function sourceBlock(s: CardSource): string[] {
   if (s.kind === "lecture") {
     return [
       `Карточка — по конспекту лекции «${s.lectureTitle}»${s.section ? `, раздел «${s.section}»` : ""}.`,
-      `Конспект (markdown, открой инструментом Read, если нужно): ${s.path}`,
+      `Конспект (markdown, прочитай, если нужно): ${s.path}`,
     ];
   }
   const sources = [...new Map(s.step.slides.flatMap((sl) => sl.sources).map((x) => [JSON.stringify(x), x])).values()];

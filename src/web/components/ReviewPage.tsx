@@ -461,7 +461,7 @@ function OpenCard({
                   onClick={() => check.start({ kind: "check", card: card.id, answer: text.trim() })}
                   className="text-accent hover:underline"
                 >
-                  Проверить агентом (~$0.03)
+                  Проверить агентом
                 </button>
               )}
               {check.job?.status === "running" && (

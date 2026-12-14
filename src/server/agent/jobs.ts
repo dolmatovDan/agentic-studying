@@ -1,6 +1,6 @@
 /**
  * Задачи агента: запуск, лог событий, подписка, отмена. Сам агент — за интерфейсом
- * `Runner` (боевой — sdk-runner.ts, в тестах — подделка).
+ * `Runner` (реализации выбираются в providers.ts).
  *
  * Правило: по одному курсу одновременно идёт не больше одной задачи (агент пишет
  * в его файлы); новые курсы создаются тоже по одному.
@@ -173,6 +173,7 @@ export function describe(req: AgentJobRequest): {
 type Listener = (msg: { type: "job"; job: AgentJob } | { type: "event"; event: AgentEvent }) => void;
 
 export type JobManagerOptions = {
+  provider?: string;
   runner: Runner;
   /** Список курсов — чтобы понять, какой курс создала задача new-course. */
   courseIds?: () => string[];
@@ -348,6 +349,7 @@ export class JobManager {
     const file = this.opts.usageFile;
     if (!file) return;
     const line: AgentUsageRecord = {
+      provider: this.opts.provider,
       at: job.finishedAt ?? this.now(),
       kind: job.kind,
       ...(job.course ? { course: job.course } : {}),

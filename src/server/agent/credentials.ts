@@ -81,7 +81,14 @@ export function agentEnv(
   configDir: string,
 ): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...base };
-  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_PROFILE"])
+  for (const k of [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_PROFILE",
+    "CODEX_API_KEY",
+    "OPENAI_API_KEY",
+  ])
     delete env[k];
   env[cred.kind === "api-key" ? "ANTHROPIC_API_KEY" : "ANTHROPIC_AUTH_TOKEN"] = cred.value;
   env.CLAUDE_CONFIG_DIR = configDir;

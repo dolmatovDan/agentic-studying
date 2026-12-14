@@ -188,6 +188,20 @@ describe("computeStats", () => {
     });
   });
 
+  it("расход Codex без цены и известные расходы Claude в одном журнале", () => {
+    const entry: AgentUsageRecord = { at: at(2), kind: "ask", status: "done", provider: "codex" };
+    expect(computeStats([], [entry], NOW).agent).toMatchObject({
+      totalUsd: null,
+      monthUsd: null,
+      byKind: [{ count: 1, costUsd: null }],
+    });
+    expect(computeStats([], [entry, { ...entry, provider: "claude", costUsd: 0.02 }], NOW).agent).toMatchObject({
+      jobs: 2,
+      totalUsd: 0.02,
+      byKind: [{ count: 2, costUsd: 0.02 }],
+    });
+  });
+
   it("калибровка: доля верных по уверенности, частично — половина, pending и старое повторение не считаются", () => {
     const single = (q: string, day: number, result: Attempt["result"], c: Attempt["confidence"]): Attempt => ({
       ...attempt(q, day, result, c),

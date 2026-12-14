@@ -31,8 +31,8 @@ export function NewCourse() {
 
       {status && !status.configured && (
         <p className="mt-6 rounded-xl border border-warn/40 bg-warn-soft px-5 py-4 text-sm">
-          Агент выключен: {status.reason}. Пока можно так: <code className="font-mono">/lesson &lt;тема&gt;</code> в
-          Claude Code.
+          Агент выключен. {status.reason}. Вручную можно попросить агента выполнить{" "}
+          <code className="font-mono">skills/lesson/SKILL.md</code> для нужной темы.
         </p>
       )}
 

@@ -55,7 +55,7 @@ export async function saveMaterials(
     out.push({
       name,
       kind: pdf ? "pdf" : "file",
-      ref: pdf ? `upload:${id}/${name}` : `vault:learning/${MATERIALS_DIR}/${id}/${name}`,
+      ref: pdf ? `upload:${id}/${name}` : `vault:${basename(dirs.learningDir)}/${MATERIALS_DIR}/${id}/${name}`,
       size: f.size,
     });
   }
@@ -119,7 +119,7 @@ export function materialsPrompt(m: ResolvedMaterials, vaultDir: string): string 
         `- PDF ${p.pdf} — сначала переведи в markdown скилом /pdf2md и запиши результат в ${p.md} (картинки — в папку рядом, как велит скил). PDF временный, его удалят после задачи: дальше работай только с markdown; источник — kind "vault", путь ${rel(p.md)}.`,
     ),
     ...m.files.map((f) => `- файл ${f} — источник kind "vault", путь ${rel(f)}`),
-    ...m.urls.map((u) => `- ссылка ${u} — открой WebFetch; источник kind "web"`),
+    ...m.urls.map((u) => `- ссылка ${u} — открой страницу; источник kind "web"`),
     ...(m.pdfs.length
       ? [
           "Как запускать скрипты pdf2md в этой песочнице: подстановки `$(…)` и переменные запрещены, поэтому сначала отдельной командой",

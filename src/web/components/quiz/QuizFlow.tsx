@@ -855,7 +855,7 @@ function AskQuestion({
       <p className="mb-2.5 text-[15px] text-muted">
         {live
           ? "Агент ответит сразу, вопрос и ответ сохранятся в урок."
-          : "Агент не подключён: вопрос сохранится в урок, ответ даст /review в Claude Code."}
+          : "Агент не подключён: вопрос сохранится в урок, ответ появится после разбора с навыком review."}
       </p>
       <textarea
         className={cn(textareaClass, "min-h-[70px]")}

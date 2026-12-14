@@ -285,8 +285,10 @@ function CourseAgent({
   if (!status?.configured) {
     return nextTitle ? (
       <div className="mt-6 rounded-xl border border-accent/40 bg-accent-soft px-5 py-4 text-sm leading-relaxed">
-        Следующий шаг <b>«{nextTitle}»</b> ещё не сгенерирован. Запусти в Claude Code:{" "}
-        <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">/lesson {course.id}</code>
+        Следующий шаг <b>«{nextTitle}»</b> ещё не сгенерирован. Попроси агента выполнить:{" "}
+        <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[13px]">
+          skills/lesson/SKILL.md для {course.id}
+        </code>
         {status?.reason && <div className="mt-1 text-muted">Кнопкой из плеера — когда {status.reason}.</div>}
       </div>
     ) : null;
@@ -342,7 +344,7 @@ function CourseAgent({
       </form>
       {agent.error && <p className="text-bad">{agent.error}</p>}
       <p className="text-xs text-muted">
-        Агент: {status.model}, оплата по API ({status.auth}).
+        Агент: {status.model} · {status.auth}.
       </p>
     </div>
   );

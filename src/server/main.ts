@@ -3,18 +3,13 @@
  *
  *   LEARNING_DIR=examples npm run dev
  *
- * Агент (кнопки «Сгенерировать шаг», «Проверить ответы»): вход `ant auth login`
- * или ANTHROPIC_API_KEY в .env. Необязательно в .env:
- *   AGENT_MODEL=claude-opus-5-5  AGENT_MAX_USD=3  AGENT_READ_ROOTS=~/code:~/work
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { serve } from "@hono/node-server";
-import type { AgentStatusResponse } from "../lib/api.ts";
-import { findCredentials, prepareAgentHome } from "./agent/credentials.ts";
 import { JobManager } from "./agent/jobs.ts";
-import { createSdkRunner } from "./agent/sdk-runner.ts";
+import { connectAgent } from "./agent/providers.ts";
 import { createApp } from "./app.ts";
 import { listCourseIds } from "./courses.ts";
 
@@ -39,34 +34,15 @@ if (staticDir && !existsSync(staticDir))
 /** Расход агента по задачам — в папке приложения, не в vault. */
 const usageFile = join(appDir, ".data", "agent-usage.jsonl");
 
-const expand = (p: string) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : resolve(p));
-const model = process.env.AGENT_MODEL || "claude-opus-5-5";
-const { source, reason } = await findCredentials(process.env);
-const status: AgentStatusResponse = source
-  ? { configured: true, model, auth: source.label }
-  : { configured: false, model, reason };
-const pdf2mdSkill = (learning: string) => join(dirname(learning), ".claude", "skills", "pdf2md");
-const maxBudgetUsd = Number(process.env.AGENT_MAX_USD ?? 3);
-const jobs = source
-  ? new JobManager({
-      courseIds: () => listCourseIds(learningDir),
-      usageFile,
-      runner: createSdkRunner({
-        learningDir,
-        appDir,
-        credentials: source,
-        // pdf2md — скил из vault: им /lesson переводит PDF-материалы в markdown.
-        configDir: prepareAgentHome(
-          appDir,
-          existsSync(pdf2mdSkill(learningDir)) ? { pdf2md: pdf2mdSkill(learningDir) } : {},
-        ),
-        model,
-        maxBudgetUsd,
-        extraReadRoots: (process.env.AGENT_READ_ROOTS ?? "~/code").split(":").filter(Boolean).map(expand),
-      }),
-    })
+const { runner, status, maxBudgetUsd } = await connectAgent(appDir, learningDir);
+const jobs = runner
+  ? new JobManager({ runner, courseIds: () => listCourseIds(learningDir), usageFile, provider: status.provider })
   : undefined;
-console.log(source ? `агент: ${model}, ${source.label}` : `⚠ агент выключен: ${reason}`);
+console.log(
+  status.configured
+    ? `агент: ${status.provider}, ${status.model}, ${status.auth}`
+    : `⚠ агент выключен: ${status.reason}`,
+);
 
 serve(
   { fetch: createApp({ learningDir, staticDir, agent: { jobs, status, maxBudgetUsd }, usageFile }).fetch, port },

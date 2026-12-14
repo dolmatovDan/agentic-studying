@@ -201,16 +201,16 @@ export function computeStats(
 
   /* ---------- Агент ---------- */
   const month = today.slice(0, 7);
-  const kinds = new Map<AgentJobKind, { count: number; costUsd: number }>();
-  let totalUsd = 0;
-  let monthUsd = 0;
+  const kinds = new Map<AgentJobKind, { count: number; costUsd?: number }>();
+  const monthUsage = usage.filter((u) => dayOf(u.at).startsWith(month));
+  const sumCost = (records: AgentUsageRecord[]) => {
+    const known = records.flatMap((u) => (u.costUsd === undefined ? [] : [u.costUsd]));
+    return records.length && !known.length ? null : round2(known.reduce((sum, n) => sum + n, 0));
+  };
   for (const u of usage) {
-    const cost = u.costUsd ?? 0;
-    totalUsd += cost;
-    if (dayOf(u.at).startsWith(month)) monthUsd += cost;
-    const k = kinds.get(u.kind) ?? { count: 0, costUsd: 0 };
+    const k = kinds.get(u.kind) ?? { count: 0 };
     k.count++;
-    k.costUsd += cost;
+    if (u.costUsd !== undefined) k.costUsd = (k.costUsd ?? 0) + u.costUsd;
     kinds.set(u.kind, k);
   }
 
@@ -221,11 +221,11 @@ export function computeStats(
     calibration: computeCalibration(courses, lectures),
     weak: { sureWrong, due },
     agent: {
-      monthUsd: round2(monthUsd),
-      totalUsd: round2(totalUsd),
+      monthUsd: sumCost(monthUsage),
+      totalUsd: sumCost(usage),
       jobs: usage.length,
       byKind: [...kinds]
-        .map(([kind, k]) => ({ kind, count: k.count, costUsd: round2(k.costUsd) }))
+        .map(([kind, k]) => ({ kind, count: k.count, costUsd: k.costUsd === undefined ? null : round2(k.costUsd) }))
         .sort((a, b) => b.count - a.count),
     },
     skipped: [],
@@ -233,6 +233,7 @@ export function computeStats(
 }
 
 const UsageLine = z.object({
+  provider: z.string().optional(),
   at: z.iso.datetime({ offset: true }),
   kind: z.enum([
     "next-step",

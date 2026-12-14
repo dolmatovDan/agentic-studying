@@ -128,9 +128,8 @@ export function MaterialsInput({
       )}
       {pdfs > 0 && (
         <p className="text-xs text-muted">
-          PDF агент сначала переведёт в markdown (скил /pdf2md) и сохранит в{" "}
-          <code className="font-mono">learning/_materials/</code>, сам PDF не хранится. Это дольше и дороже: примерно
-          +$1–2 и несколько минут на презентацию.
+          Агент переведёт PDF в Markdown с помощью pdf2md и сохранит результат в папку{" "}
+          <code className="font-mono">_materials/</code>. Обработка презентации может занять несколько минут.
         </p>
       )}
       {error && <p className="text-bad">{error}</p>}

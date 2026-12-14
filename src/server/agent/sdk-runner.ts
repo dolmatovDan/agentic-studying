@@ -173,7 +173,11 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
                 : m.subtype === "error_max_turns"
                   ? "слишком много ходов"
                   : m.errors.join("; ") || m.subtype;
-          throw Object.assign(new Error(why), { costUsd: m.total_cost_usd });
+          const message =
+            /OAuth token revoked/i.test(why) && cred.kind === "auth-token"
+              ? "Anthropic отозвал токен. Выполни ant auth login и повтори задачу."
+              : why;
+          throw Object.assign(new Error(message), { costUsd: m.total_cost_usd });
         }
       }
       if (signal.aborted) return { result: "" };

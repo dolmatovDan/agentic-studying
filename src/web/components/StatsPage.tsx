@@ -34,7 +34,7 @@ const KIND_LABEL: Record<AgentJobKind, string> = {
 
 const graded = (t: AnswerTally) => t.correct + t.partial + t.wrong;
 const percent = (t: AnswerTally) => (graded(t) ? `${Math.round((t.correct / graded(t)) * 100)}%` : "—");
-const usd = (x: number) => `$${x.toFixed(2)}`;
+const usd = (x: number | null) => (x === null ? "—" : `$${x.toFixed(2)}`);
 
 function plural(n: number, one: string, few: string, many: string) {
   const m10 = n % 10;
@@ -382,16 +382,16 @@ function Agent({ agent }: { agent: StatsResponse["agent"] }) {
       ) : (
         <>
           <p className="text-sm">
-            В этом месяце <b className="tabular-nums">{usd(agent.monthUsd)}</b>, всего{" "}
-            <b className="tabular-nums">{usd(agent.totalUsd)}</b> за {agent.jobs}{" "}
-            {plural(agent.jobs, "задачу", "задачи", "задач")}.
+            По данным о стоимости за месяц <b className="tabular-nums">{usd(agent.monthUsd)}</b>, всего{" "}
+            <b className="tabular-nums">{usd(agent.totalUsd)}</b>. В журнале {agent.jobs}{" "}
+            {plural(agent.jobs, "задача", "задачи", "задач")}.
           </p>
           <ul className="mt-3 grid gap-1 text-sm">
             {agent.byKind.map((k) => (
               <li key={k.kind} className="flex justify-between gap-4 border-b border-line py-1 last:border-0">
                 <span>{KIND_LABEL[k.kind]}</span>
                 <span className="text-muted tabular-nums">
-                  {k.count} × · {usd(k.costUsd)}
+                  {k.count} × {k.costUsd !== null && `· ${usd(k.costUsd)}`}
                 </span>
               </li>
             ))}
