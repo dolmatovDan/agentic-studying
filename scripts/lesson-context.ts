@@ -177,7 +177,7 @@ export function lessonContext(dir: string, target?: string, today = new Date()):
   return out.join("\n");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.filename === process.argv[1]) {
   const [dir, target] = process.argv.slice(2);
   if (!dir) {
     console.error("Использование: npm run -s lesson:context -- <папка курса> [<подтема>/<NN>]");

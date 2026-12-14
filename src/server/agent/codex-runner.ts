@@ -8,12 +8,23 @@ import type { Runner, RunSpec } from "./jobs.ts";
 
 type Options = { learningDir: string; appDir: string; extraReadRoots: string[]; env: NodeJS.ProcessEnv };
 
+// Homebrew связывает Node и Python с библиотеками из отдельных пакетов.
+function runtimeRoots(executable: string) {
+  const roots = [dirname(dirname(executable))];
+  const cellar = executable.indexOf("/Cellar/");
+  if (process.platform === "darwin" && cellar > 0) {
+    const prefix = executable.slice(0, cellar);
+    roots.push(join(prefix, "Cellar"), join(prefix, "opt"), join(prefix, "etc/openssl@3/openssl.cnf"));
+  }
+  return roots;
+}
+
 async function filesystemPolicy(o: Options, binary: string, writing: boolean) {
   const paths = new Map<string, string>([[":minimal", "read"]]);
   for (const root of [
     dirname(o.learningDir),
     o.appDir,
-    dirname(dirname(process.execPath)),
+    ...runtimeRoots(process.execPath),
     dirname(binary),
     ...o.extraReadRoots,
   ])
@@ -24,7 +35,7 @@ async function filesystemPolicy(o: Options, binary: string, writing: boolean) {
     const python = await realpath(tools.python).catch(() => undefined);
     if (python) {
       paths.set(tools.venv, "read");
-      paths.set(dirname(dirname(python)), "read");
+      for (const root of runtimeRoots(python)) paths.set(root, "read");
     }
   }
   for (const root of [o.learningDir, ":tmpdir", ":slash_tmp"]) paths.set(root, writing ? "write" : "read");
@@ -55,6 +66,7 @@ function instructions(o: Options, mode: RunSpec["mode"]) {
 lesson:context — ${node} "${join(o.appDir, "scripts", "lesson-context.ts")}" <папка курса> [шаг]
 validate — ${node} "${join(o.appDir, "scripts", "validate.ts")}" <папка курса>
 review:pending и review:apply — ${node} "${join(o.appDir, "scripts", "review.ts")}" pending|apply <аргументы>
+Если Node недоступен, сообщи точную ошибку, пропусти эту команду и продолжи подготовку урока.
 Запиши результат в LEARN, пройди проверку из инструкции. Уточнений у пользователя не запрашивай. Заверши кратким отчётом по-русски.`;
 }
 

@@ -112,7 +112,7 @@ export function apply(dir: string, resultsFile: string, now = new Date()): strin
   ].join("\n");
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.filename === process.argv[1]) {
   const [cmd, ...args] = process.argv.slice(2);
   try {
     if (cmd === "pending" && args.length) console.log(args.map(pending).join("\n\n---\n\n"));

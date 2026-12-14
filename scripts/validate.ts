@@ -215,7 +215,7 @@ function checkStep(
 }
 
 // ---------- CLI ----------
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.filename === process.argv[1]) {
   const dirs = process.argv.slice(2);
   if (dirs.length === 0) {
     console.error("Использование: npm run validate -- <папка курса> [<папка курса> …]");
