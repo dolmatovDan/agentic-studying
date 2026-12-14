@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { access, constants, mkdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { pdfTools } from "../pdf.ts";
 import { studyContext } from "../workspace.ts";
 import type { Runner, RunSpec } from "./jobs.ts";
 
@@ -16,15 +16,16 @@ async function filesystemPolicy(o: Options, binary: string, writing: boolean) {
     dirname(dirname(process.execPath)),
     dirname(binary),
     ...o.extraReadRoots,
-    join(homedir(), ".cache", "pdf2md-venv"),
   ])
     paths.set(root, "read");
   if (writing) {
     // Интерпретатор venv часто лежит вне самой venv (framework Python на macOS).
-    const python = await realpath(join(homedir(), ".cache", "pdf2md-venv", "bin", "python")).catch(() => undefined);
-    if (python) paths.set(dirname(dirname(python)), "read");
-    const pdfSkill = await realpath(join(dirname(o.learningDir), ".claude", "skills", "pdf2md")).catch(() => undefined);
-    if (pdfSkill) paths.set(pdfSkill, "read");
+    const tools = pdfTools(o.appDir, o.env);
+    const python = await realpath(tools.python).catch(() => undefined);
+    if (python) {
+      paths.set(tools.venv, "read");
+      paths.set(dirname(dirname(python)), "read");
+    }
   }
   for (const root of [o.learningDir, ":tmpdir", ":slash_tmp"]) paths.set(root, writing ? "write" : "read");
   paths.set(join(o.appDir, ".env"), "deny");
@@ -49,7 +50,6 @@ function instructions(o: Options, mode: RunSpec["mode"]) {
   if (mode === "answer") return `${paths}\nОтветь в формате задания. Файлы доступны только для чтения.`;
   return `${studyContext(o.appDir, o.learningDir)}
 Запрос из учебного плеера. Для /lesson или /review прочитай и выполни соответствующую инструкцию APP/skills/<lesson или review>/SKILL.md и её ссылки. Используй APP, LEARN и VAULT выше.
-Для PDF используй инструкцию VAULT/.claude/skills/pdf2md/SKILL.md, если она установлена. Пути .claude/skills/pdf2md в задании указаны от VAULT.
 Запиши результат в LEARN, пройди проверку из инструкции. Уточнений у пользователя не запрашивай. Заверши кратким отчётом по-русски.`;
 }
 

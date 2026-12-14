@@ -1,13 +1,19 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { UploadMaterialsResponse } from "../lib/api.ts";
 import { JobManager } from "./agent/jobs.ts";
 import { createApp } from "./app.ts";
 import { safeName } from "./materials.ts";
+import { checkPdfTools } from "./pdf.ts";
 
-function setup() {
+vi.mock("./pdf.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./pdf.ts")>()),
+  checkPdfTools: vi.fn(async () => {}),
+}));
+
+function setup(markdown?: string) {
   const root = mkdtempSync(join(tmpdir(), "vault-"));
   const learningDir = join(root, "learning");
   const uploadsDir = join(root, "uploads");
@@ -19,6 +25,12 @@ function setup() {
     runner: async (spec) => {
       prompt = spec.prompt;
       budget = spec.budgetUsd;
+      if (markdown !== undefined) {
+        const id = readdirSync(uploadsDir)[0] as string;
+        const dir = join(learningDir, "_materials", id);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "Lecture-5.md"), markdown);
+      }
       return { result: "ok" };
     },
   });
@@ -48,7 +60,7 @@ describe("материалы", () => {
   });
 
   it("PDF — во временную папку, md — в learning/_materials; задача получает pdf2md, PDF потом удаляется", async () => {
-    const t = setup();
+    const t = setup("# Лекция 5");
     const res = await t.upload([
       new File(["%PDF-1.4"], "Lecture 5.pdf", { type: "application/pdf" }),
       new File(["# заметки"], "notes.md"),
@@ -69,13 +81,41 @@ describe("материалы", () => {
     expect(job.status).toBe(202);
     const { id } = (await job.json()) as { id: string };
     await t.jobs.settled(id);
-    await new Promise((r) => setTimeout(r, 20)); // уборка — после завершения
+    expect(t.jobs.get(id)?.status).toBe("done");
     expect(t.prompt()).toContain("/lesson solana хочу ещё разобраться в: лекция 5: CPI");
-    expect(t.prompt()).toContain("/pdf2md");
+    expect(t.prompt()).toContain("skills/pdf2md/SKILL.md");
+    expect(t.prompt()).not.toContain(".claude/");
     expect(t.prompt()).toMatch(/learning\/_materials\/.+\/Lecture-5\.md/);
     expect(t.prompt()).toContain("https://example.com/article");
     expect(t.prompt()).toContain("notes.md");
     expect(t.budget()).toBe(5);
+    expect(readdirSync(t.uploadsDir)).toHaveLength(0);
+  });
+
+  it.each([undefined, "---\npages: 1\n---\n  "])(
+    "сохраняет PDF, если Markdown пуст или отсутствует (%s)",
+    async (markdown) => {
+      const t = setup(markdown);
+      const files = [new File(["pdf"], "Lecture 5.pdf")];
+      const uploaded = (await (await t.upload(files)).json()) as UploadMaterialsResponse;
+      const job = await t.post({
+        kind: "new-course",
+        topic: "Сети",
+        materials: { files: uploaded.files.map((f) => f.ref) },
+      });
+      const { id } = (await job.json()) as { id: string };
+      await t.jobs.settled(id);
+      expect(t.jobs.get(id)).toMatchObject({ status: "error", error: expect.stringContaining("Markdown") });
+      expect(readdirSync(t.uploadsDir)).toHaveLength(1);
+    },
+  );
+
+  it("проверяет PDF до загрузки и исключает перезапись одноимённого Markdown", async () => {
+    const t = setup();
+    vi.mocked(checkPdfTools).mockRejectedValueOnce(new Error("python missing"));
+    const pdf = new File(["pdf"], "file.pdf");
+    expect(await (await t.upload([pdf])).text()).toContain("npm run setup");
+    expect((await t.upload([pdf, new File(["notes"], "File.md")])).status).toBe(422);
     expect(readdirSync(t.uploadsDir)).toHaveLength(0);
   });
 

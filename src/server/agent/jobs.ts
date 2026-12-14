@@ -231,8 +231,6 @@ export class JobManager {
       after?: (r: RunResult) => Promise<unknown>;
       /** Лимит трат на задачу. */
       budgetUsd?: number;
-      /** После завершения при любом исходе (уборка временных файлов). */
-      onSettled?: () => Promise<void> | void;
     } = {},
   ): AgentJob {
     const busy = this.running(this.lockKey({ kind: req.kind, course: "course" in req ? req.course : undefined }));
@@ -292,9 +290,6 @@ export class JobManager {
           job.course = this.opts.courseIds().find((id) => !before.has(id));
         }
         job.finishedAt = this.now();
-        Promise.resolve()
-          .then(() => opts.onSettled?.())
-          .catch((e) => console.warn("уборка после задачи:", e));
         this.aborts.delete(job.id);
         this.emit(job.id, { type: "job", job: this.snapshot(job) });
         this.listeners.delete(job.id);

@@ -1,16 +1,18 @@
 /**
  * Материалы ученика к теме: ссылки и файлы.
  * - PDF не храним: кладём во временную папку загрузок, агент переводит его скилом /pdf2md
- *   в markdown в `LEARNING_DIR/_materials/<id>/`, после задачи временный PDF удаляется;
+ *   в markdown в `LEARNING_DIR/_materials/<id>/`, после проверки результата удаляется временная копия PDF;
  * - md/txt/картинки сразу кладём в `LEARNING_DIR/_materials/<id>/`.
  * Клиент получает `ref` (`upload:<id>/<файл>` или `vault:learning/_materials/<id>/<файл>`)
  * и передаёт его в задачу агента.
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import type { Materials, UploadedMaterial } from "../lib/api.ts";
+
+import { pdfTools } from "./pdf.ts";
 
 export const MATERIALS_DIR = "_materials";
 export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
@@ -44,8 +46,16 @@ export async function saveMaterials(
     }
     if (f.size > MAX_MATERIAL_BYTES) throw new MaterialError(`«${f.name}» больше 50 МБ`);
   }
-  const id = newId(now);
+  // Два одинаковых имени или пара slides.pdf/Slides.md не должны затереть друг друга.
+  const targets = new Set<string>();
   const out: UploadedMaterial[] = [];
+  for (const f of files) {
+    const name = safeName(f.name);
+    const target = name.toLowerCase().replace(/\.pdf$/, ".md");
+    if (targets.has(target)) throw new MaterialError(`Повтор имени «${name}». Переименуй файл и загрузи заново.`);
+    targets.add(target);
+  }
+  const id = newId(now);
   for (const f of files) {
     const name = safeName(f.name);
     const pdf = name.endsWith(".pdf");
@@ -68,8 +78,6 @@ export type ResolvedMaterials = {
   pdfs: { pdf: string; md: string }[];
   /** Готовые файлы в vault (абсолютные пути). */
   files: string[];
-  /** Временные папки загрузок — удалить после задачи. */
-  cleanup: string[];
 };
 
 const inside = (p: string, root: string) => p === root || p.startsWith(root + sep);
@@ -79,7 +87,7 @@ export function resolveMaterials(
   m: Materials | undefined,
   dirs: { learningDir: string; uploadsDir: string },
 ): ResolvedMaterials {
-  const res: ResolvedMaterials = { urls: m?.urls ?? [], pdfs: [], files: [], cleanup: [] };
+  const res: ResolvedMaterials = { urls: m?.urls ?? [], pdfs: [], files: [] };
   const vault = resolve(dirs.learningDir, "..");
   const materialsRoot = resolve(dirs.learningDir, MATERIALS_DIR);
   const uploads = resolve(dirs.uploadsDir);
@@ -92,7 +100,6 @@ export function resolveMaterials(
       }
       const id = relative(uploads, dirname(pdf));
       res.pdfs.push({ pdf, md: join(materialsRoot, id, `${basename(pdf, ".pdf")}.md`) });
-      res.cleanup.push(dirname(pdf));
     } else {
       const file = resolve(vault, rest);
       if (!inside(file, materialsRoot) || !existsSync(file)) throw new MaterialError(`файл ${rest} не найден`);
@@ -102,14 +109,27 @@ export function resolveMaterials(
   return res;
 }
 
-export async function cleanupUploads(dirs: string[]) {
-  for (const d of dirs) await rm(d, { recursive: true, force: true });
+/** Проверяем всю партию до очистки. В папке могут оставаться PDF из других задач. */
+export async function finishPdfs(pdfs: ResolvedMaterials["pdfs"]) {
+  for (const { pdf, md } of pdfs) {
+    const content = await readFile(md, "utf8").catch(() => "");
+    if (!content.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").trim()) {
+      throw new MaterialError(`Для ${basename(pdf)} не получен Markdown. Проверь npm run setup и повтори загрузку.`);
+    }
+  }
+  for (const { pdf } of pdfs) {
+    await rm(pdf, { force: true });
+    await rmdir(dirname(pdf)).catch((e) => {
+      if (!["ENOTEMPTY", "ENOENT"].includes(e.code)) console.warn("Ошибка очистки загрузки", e);
+    });
+  }
 }
 
 /** Блок промпта для /lesson: что приложил ученик и как с этим работать. */
 export function materialsPrompt(m: ResolvedMaterials, vaultDir: string): string {
   if (!m.urls.length && !m.pdfs.length && !m.files.length) return "";
-  const rel = (p: string) => relative(vaultDir, p);
+  const rel = (p: string) => relative(vaultDir, p).split(sep).join("/");
+  const tools = pdfTools();
   return [
     "",
     "",
@@ -122,10 +142,12 @@ export function materialsPrompt(m: ResolvedMaterials, vaultDir: string): string 
     ...m.urls.map((u) => `- ссылка ${u} — открой страницу; источник kind "web"`),
     ...(m.pdfs.length
       ? [
-          "Как запускать скрипты pdf2md в этой песочнице: подстановки `$(…)` и переменные запрещены, поэтому сначала отдельной командой",
-          "`sh .claude/skills/pdf2md/scripts/venv.sh` (выведет путь к python), затем вызывай этот python по полному пути:",
-          "`<python> .claude/skills/pdf2md/scripts/probe.py <pdf>`, `… draft.py <pdf> <tmp>/draft.md`, `… crop.py <pdf> <стр> <png> <рамка> 110`",
-          "(черновик — во временную папку, картинки — только внутрь learning/_materials/).",
+          `Инструкция /pdf2md: прочитай ${join(tools.skill, "SKILL.md")}.`,
+          `PY = ${tools.python}`,
+          `SCRIPTS = ${tools.scripts}`,
+          "Запускай скрипты по абсолютным путям в кавычках. Окружение уже установлено.",
+          "Черновики и рендеры для сверки держи во временной папке. Проверь текст, формулы, код и схемы по изображениям страниц.",
+          "В итоговом Markdown используй Mermaid или PNG рядом с результатом. Если конвертация не удалась, остановись и укажи причину.",
         ]
       : []),
     "Запиши эти материалы в источники плана (см. «Материалы ученика» в скиле), чтобы следующие шаги тоже на них опирались.",

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { connectAgent } from "../src/server/agent/providers.ts";
-import { pdfTools } from "../src/server/pdf.ts";
+import { checkPdfTools, pdfTools } from "../src/server/pdf.ts";
 import { appDir, loadWorkspace } from "../src/server/workspace.ts";
 
 const { values } = parseArgs({
@@ -29,20 +29,19 @@ else {
 
 if (!values["skip-pdf"]) {
   const { venv, python, skill } = pdfTools();
-  const check = () => execFileSync(python, ["-c", "import pymupdf, pymupdf4llm"], { stdio: "ignore" });
   try {
     if (!existsSync(python)) {
       execFileSync(process.platform === "win32" ? "python" : "python3", ["-m", "venv", venv], { stdio: "inherit" });
     }
     try {
-      check();
+      await checkPdfTools();
     } catch {
       execFileSync(
         python,
         ["-m", "pip", "install", "--disable-pip-version-check", "-r", join(skill, "requirements.txt")],
         { stdio: "inherit" },
       );
-      check();
+      await checkPdfTools();
     }
     console.log("PDF готов.");
   } catch (e) {

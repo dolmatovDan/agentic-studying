@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import type { AgentStatusResponse } from "../../lib/api.ts";
 import { resolvePath } from "../workspace.ts";
@@ -54,7 +54,6 @@ const claude: AgentProvider = async ({ appDir, learningDir, extraReadRoots, env 
   if (!source) return { status: { provider: "claude", configured: false, model, reason } };
   const { createSdkRunner } = await import("./sdk-runner.ts");
   const maxBudgetUsd = Number(env.AGENT_MAX_USD ?? 3);
-  const pdf2md = join(dirname(learningDir), ".claude", "skills", "pdf2md");
   return {
     status: { provider: "claude", configured: true, model, auth: source.label },
     maxBudgetUsd,
@@ -65,7 +64,7 @@ const claude: AgentProvider = async ({ appDir, learningDir, extraReadRoots, env 
       model,
       maxBudgetUsd,
       credentials: source,
-      configDir: prepareAgentHome(appDir, existsSync(pdf2md) ? { pdf2md } : {}),
+      configDir: prepareAgentHome(appDir, { pdf2md: join(appDir, "skills", "pdf2md") }),
     }),
   };
 };

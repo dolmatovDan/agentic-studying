@@ -16,7 +16,7 @@ export type GuardConfig = {
   cwd: string;
   readRoots: string[];
   writeRoots: string[];
-  /** Скил pdf2md из vault: папки его скриптов (в vault и через симлинк в .agent-home) и python из его venv. */
+  /** Встроенный pdf2md: папки его скриптов (в vault и через симлинк в .agent-home) и python из его venv. */
   pdf2md?: { scripts: string | string[]; python: string };
 };
 

@@ -57,7 +57,8 @@ import {
   parseLectureCards,
   readDecks,
 } from "./lectures.ts";
-import { cleanupUploads, MaterialError, materialsPrompt, resolveMaterials, saveMaterials } from "./materials.ts";
+import { finishPdfs, MaterialError, materialsPrompt, resolveMaterials, saveMaterials } from "./materials.ts";
+import { checkPdfTools } from "./pdf.ts";
 import {
   applyLearnerQuestion,
   applyQuizSubmission,
@@ -264,6 +265,13 @@ export function createApp({
     const raw = form.files;
     const files = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((f): f is File => typeof f !== "string");
     try {
+      if (files.some((file) => file.name.toLowerCase().endsWith(".pdf"))) {
+        try {
+          await checkPdfTools();
+        } catch {
+          throw new MaterialError("Для обработки PDF выполни npm run setup и повтори загрузку.");
+        }
+      }
       const saved = await saveMaterials(files, { learningDir, uploadsDir });
       return c.json<UploadMaterialsResponse>({ files: saved });
     } catch (e) {
@@ -617,10 +625,7 @@ export function createApp({
         // Перевод PDF скилом /pdf2md — отдельная работа: на каждый PDF лимит больше.
         const budgetUsd =
           m.pdfs.length && agent?.maxBudgetUsd !== undefined ? agent.maxBudgetUsd + 2 * m.pdfs.length : undefined;
-        return c.json<AgentJob>(
-          jobs.start(body, { prompt, budgetUsd, onSettled: () => cleanupUploads(m.cleanup) }),
-          202,
-        );
+        return c.json<AgentJob>(jobs.start(body, { prompt, budgetUsd, after: () => finishPdfs(m.pdfs) }), 202);
       }
       if (body.kind === "lecture-cards") {
         const busy = jobs.busy(body);

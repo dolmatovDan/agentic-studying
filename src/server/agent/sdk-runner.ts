@@ -10,6 +10,7 @@
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
+import { pdfTools } from "../pdf.ts";
 import { studyContext } from "../workspace.ts";
 import { agentEnv, type CredentialSource } from "./credentials.ts";
 import { checkTool, type GuardConfig } from "./guard.ts";
@@ -49,16 +50,14 @@ const ANSWER_TOOLS = ["Read", "Grep", "Glob", "WebFetch", "WebSearch"];
 export function guardConfig(o: SdkRunnerOptions): GuardConfig {
   const tmp = [tmpdir(), "/tmp", "/private/tmp"];
   const vault = dirname(o.learningDir);
+  const pdf = pdfTools(o.appDir);
   return {
     cwd: vault,
     readRoots: [vault, o.appDir, ...o.extraReadRoots, ...tmp].map((p) => resolve(p)),
     writeRoots: [o.learningDir, ...tmp].map((p) => resolve(p)),
     pdf2md: {
-      scripts: [
-        join(vault, ".claude", "skills", "pdf2md", "scripts"),
-        join(o.configDir, "skills", "pdf2md", "scripts"),
-      ],
-      python: join(homedir(), ".cache", "pdf2md-venv", "bin", "python"),
+      scripts: [pdf.scripts, join(o.configDir, "skills", "pdf2md", "scripts")],
+      python: pdf.python,
     },
   };
 }
@@ -130,7 +129,6 @@ export function createSdkRunner(o: SdkRunnerOptions): Runner {
           maxBudgetUsd: budgetUsd ?? o.maxBudgetUsd,
           tools,
           allowedTools: tools,
-          // pdf2md — скил из vault (project skills), им /lesson переводит PDF-материалы в markdown.
           skills: mode === "answer" ? [] : ["lesson", "review", "pdf2md"],
           // Всё, что не разрешено явно, — отказ без вопроса (спрашивать некого).
           permissionMode: "dontAsk",

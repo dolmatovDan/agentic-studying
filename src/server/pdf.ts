@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { appDir, resolvePath } from "./workspace.ts";
 
 export function pdfTools(app = appDir, env = process.env) {
@@ -12,4 +14,9 @@ export function pdfTools(app = appDir, env = process.env) {
   else if (!existsSync(local) && existsSync(join(legacy, executable))) venv = legacy;
   const skill = join(app, "skills", "pdf2md");
   return { venv, python: join(venv, executable), skill, scripts: join(skill, "scripts") };
+}
+
+export async function checkPdfTools() {
+  const { python } = pdfTools();
+  await promisify(execFile)(python, ["-c", "import pymupdf, pymupdf4llm"], { timeout: 30000 });
 }
