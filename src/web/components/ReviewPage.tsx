@@ -10,6 +10,7 @@ import { useTitle } from "../lib/use-title.ts";
 import { CardChat } from "./CardChat.tsx";
 import { Markdown } from "./content/Markdown.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
+import { LectureNote } from "./LectureNote.tsx";
 import { plural } from "./player/logic.ts";
 
 const REASON: Record<string, string> = {
@@ -35,8 +36,6 @@ const CONFIDENCE: { value: Confidence; label: string; key: string }[] = [
   { value: "guess", label: "Угадал", key: "3" },
 ];
 const LETTERS = "ABCDEF";
-
-const obsidianHref = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
 
 /** Вердикт агента: первая строка `ВЕРДИКТ: …`, дальше разбор. */
 function parseCheck(text: string): { grade?: Grade; feedback: string } {
@@ -151,9 +150,7 @@ function SourceLine({ card }: { card: ReviewCard }) {
         <>
           <span>Лекция: {s.lectureTitle}</span>
           {s.section && <span>· {s.section}</span>}
-          <a href={obsidianHref(s.path)} className="text-accent hover:underline">
-            открыть конспект
-          </a>
+          <LectureNote lectureKey={s.key} path={s.path} />
         </>
       )}
       <span

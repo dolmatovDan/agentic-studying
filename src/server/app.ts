@@ -283,10 +283,10 @@ export function createApp({
   /* ---------------- Повторение: курсы + лекции ---------------- */
 
   function findLecture(key: string): LectureInfo {
-    const [course, stem] = key.split("/");
+    const [course] = key.split("/");
     const l = listLectures(lecturesDir)
       .find((c) => c.id === course)
-      ?.lectures.find((x) => x.stem === stem);
+      ?.lectures.find((x) => `${x.course}/${x.stem}` === key);
     if (!l) throw new HttpFail(404, { error: `конспект ${key} не найден в lectures/` });
     return l;
   }
@@ -348,6 +348,7 @@ export function createApp({
         source: {
           kind: "lecture",
           course,
+          key: `${course}/${stem}`,
           lectureTitle: deck.title,
           path: join(lecturesDir, course, `${stem}.md`),
           section: deck.sections[qid],
@@ -419,6 +420,17 @@ export function createApp({
     } catch (e) {
       if (e instanceof HttpFail) return fail(c, e.status, e.body);
       if (e instanceof InvalidProgressError) return fail(c, 422, { error: e.message, issues: e.issues });
+      throw e;
+    }
+  });
+
+  api.get("/lectures/note", async (c) => {
+    try {
+      const lecture = findLecture(c.req.query("key") ?? "");
+      const md = await readFile(lecture.path, "utf8");
+      return c.json({ markdown: md.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").trim() });
+    } catch (e) {
+      if (e instanceof HttpFail) return fail(c, e.status, e.body);
       throw e;
     }
   });

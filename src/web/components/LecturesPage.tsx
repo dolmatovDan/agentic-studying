@@ -6,8 +6,7 @@ import { cn } from "@/lib/utils.ts";
 import { useTitle } from "../lib/use-title.ts";
 import { AgentJobPanel } from "./AgentJobPanel.tsx";
 import { ErrorBox } from "./ErrorBox.tsx";
-
-const obsidianHref = (path: string) => `obsidian://open?path=${encodeURIComponent(path)}`;
+import { LectureNote } from "./LectureNote.tsx";
 
 /** Конспекты из vault/lectures: по кнопке агент делает к лекции вопросы для повторения. */
 export function LecturesPage() {
@@ -63,9 +62,7 @@ export function LecturesPage() {
               >
                 <span className="font-mono text-xs text-muted">{l.number}</span>
                 <div className="min-w-0">
-                  <a href={obsidianHref(l.path)} className="font-medium hover:text-accent">
-                    {l.title}
-                  </a>
+                  <LectureNote lectureKey={l.key} path={l.path} title={l.title} />
                   <div className="mt-0.5 text-[13px] text-muted">
                     {[l.date, l.status].filter(Boolean).join(" · ")}
                     {l.deck && (

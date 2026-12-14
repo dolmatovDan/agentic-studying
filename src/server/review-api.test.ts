@@ -52,6 +52,16 @@ function setup(runner: Runner = async () => ({ result: cards })) {
 }
 
 describe("лекции и общая колода", () => {
+  it("отдаёт текст только известных конспектов без служебной шапки", async () => {
+    const { app } = setup();
+    const note = (key: string) => app.request(`/api/lectures/note?key=${encodeURIComponent(key)}`);
+    const res = await note("os/08-rcu");
+    expect(await res.json()).toEqual({ markdown: "# RCU: читатели ничего не делают\n\n## Идея\nТекст." });
+    for (const key of ["os/notes", "os/08-rcu/more", "../.env", "os/99-missing"]) {
+      expect((await note(key)).status).toBe(404);
+    }
+  });
+
   it("lecture-cards пишет колоду, лекция видна в списке, вопросы попадают в сессию как новые", async () => {
     const { learningDir, app, jobs, post } = setup();
     let list = (await (await app.request("/api/lectures")).json()) as LecturesResponse;
@@ -74,7 +84,11 @@ describe("лекции и общая колода", () => {
     const session = (await (await app.request("/api/review")).json()) as ReviewSessionResponse;
     const lectureCards = session.cards.filter((c) => c.source.kind === "lecture");
     expect(lectureCards.map((c) => c.id)).toEqual(["l:os/08-rcu/q1", "l:os/08-rcu/q2", "l:os/08-rcu/q3"]);
-    expect(lectureCards[0]?.source).toMatchObject({ section: "Идея", lectureTitle: "RCU: читатели ничего не делают" });
+    expect(lectureCards[0]?.source).toMatchObject({
+      key: "os/08-rcu",
+      section: "Идея",
+      lectureTitle: "RCU: читатели ничего не делают",
+    });
     expect(session.lectures).toBe(3);
   });
 

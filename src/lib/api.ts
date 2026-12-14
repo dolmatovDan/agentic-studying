@@ -194,6 +194,7 @@ export type ReviewCardSource =
   | {
       kind: "lecture";
       course: string;
+      key: string;
       lectureTitle: string;
       /** Абсолютный путь конспекта — для ссылки obsidian://open?path=… */
       path: string;

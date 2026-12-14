@@ -75,6 +75,7 @@ export const api = {
   answerReview: (body: ReviewAnswerRequest) =>
     request<ReviewAnswerResponse>("/review/answer", { method: "POST", body }).then(changesReview),
   lectures: () => get<LecturesResponse>("/lectures"),
+  lectureNote: (key: string) => get<{ markdown: string }>(`/lectures/note?key=${encodeURIComponent(key)}`),
   uploadMaterials,
   uploadImage: async (course: string, file: File): Promise<UploadAttachmentResponse> => {
     const form = new FormData();
