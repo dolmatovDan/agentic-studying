@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "node --import tsx scripts/setup.ts",
     "dev": "concurrently -k -n api,web -c blue,magenta \"tsx watch src/server/main.ts\" \"vite\"",
     "build": "vite build",
     "start": "NODE_ENV=production tsx src/server/main.ts",
