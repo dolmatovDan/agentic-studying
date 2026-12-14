@@ -608,7 +608,7 @@ function KonspektAgent({ courseId, step, initial }: { courseId: string; step: St
             Шаг есть в конспекте курса: <code className="font-mono text-[13px]">learning/{courseId}/konspekt.md</code>
           </>
         ) : (
-          "Добавить этот шаг в конспект курса в Obsidian?"
+          "Добавить этот шаг в конспект курса?"
         )}
       </span>
       <SecondaryButton onClick={() => agent.start({ kind: "notes", course: courseId, step: key })}>

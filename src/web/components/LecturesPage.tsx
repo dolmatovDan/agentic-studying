@@ -43,7 +43,11 @@ export function LecturesPage() {
         </div>
       )}
       {agent.error && <p className="mt-3 text-sm text-bad">{agent.error}</p>}
-      {courses.length === 0 && <p className="mt-6 text-muted">В lectures/ нет конспектов.</p>}
+      {courses.length === 0 && (
+        <p className="mt-6 text-muted">
+          Чтобы добавить конспект, положи файл lectures/math/01-vectors.md рядом с папкой курсов.
+        </p>
+      )}
 
       {courses.map((c) => (
         <section key={c.id} className="mt-7 rounded-xl bg-surface p-5 shadow-studio">

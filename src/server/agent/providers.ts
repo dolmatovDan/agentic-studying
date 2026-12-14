@@ -1,9 +1,9 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { AgentStatusResponse } from "../../lib/api.ts";
+import { resolvePath } from "../workspace.ts";
 import { createCodexRunner } from "./codex-runner.ts";
 import { findCredentials, prepareAgentHome } from "./credentials.ts";
 import type { Runner } from "./jobs.ts";
@@ -86,8 +86,9 @@ export async function connectAgent(appDir: string, learningDir: string, env = pr
     };
   }
   const extraReadRoots = (env.AGENT_READ_ROOTS ?? "~/code")
-    .split(":")
+    .split(delimiter)
     .filter(Boolean)
-    .map((p) => (p === "~" || p.startsWith("~/") ? join(homedir(), p.slice(1)) : resolve(p)));
+    .map((p) => resolvePath(p, appDir))
+    .filter(existsSync);
   return provider({ appDir, learningDir, extraReadRoots, env });
 }

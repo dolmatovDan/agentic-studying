@@ -66,7 +66,7 @@ export function CourseList({ activeId, section }: { activeId: string | undefined
       {list.status === "error" && <ErrorBox error={list.error} />}
       {list.status === "ok" && (
         <>
-          {list.data.courses.length === 0 && <p className="text-sm text-muted">Курсов нет. Проверьте LEARNING_DIR.</p>}
+          {list.data.courses.length === 0 && <p className="text-sm text-muted">Здесь появятся твои курсы.</p>}
           <a href={homeHref()} className="mb-2 block rounded-lg p-2 text-sm font-medium text-accent hover:bg-surface-2">
             + Новый курс
           </a>

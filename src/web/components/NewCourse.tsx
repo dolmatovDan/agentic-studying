@@ -25,8 +25,7 @@ export function NewCourse() {
       <ReviewBanner />
       <h1 className="text-[1.9rem] leading-tight font-[650]">Что хочешь изучить?</h1>
       <p className="mt-2 text-muted">
-        Агент составит план курса по конспектам из vault (или по коду) и сгенерирует первый шаг. Обычно это несколько
-        минут.
+        Задай тему или приложи материалы. Агент составит план курса и подготовит первый урок.
       </p>
 
       {status && !status.configured && (
@@ -67,7 +66,7 @@ export function NewCourse() {
             Тема
             <input
               className={field}
-              placeholder="Например: TCP изнутри, или «урок по коду ~/code/project: как устроена авторизация»"
+              placeholder="Например, как TCP доставляет данные"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
             />

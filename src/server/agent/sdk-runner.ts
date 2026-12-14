@@ -10,6 +10,7 @@
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { type HookCallback, query } from "@anthropic-ai/claude-agent-sdk";
+import { studyContext } from "../workspace.ts";
 import { agentEnv, type CredentialSource } from "./credentials.ts";
 import { checkTool, type GuardConfig } from "./guard.ts";
 import type { Runner } from "./jobs.ts";
@@ -31,7 +32,7 @@ export type SdkRunnerOptions = {
 const APPEND_PROMPT = (o: SdkRunnerOptions) => `
 Ты запущен из плеера agentic-studying кнопкой, а не в терминале: собеседника нет.
 Не задавай вопросов и не жди подтверждений — принимай разумное решение сам и коротко отметь его в отчёте.
-Приложение лежит в ${o.appDir}, курсы — в ${o.learningDir}.
+${studyContext(o.appDir, o.learningDir)}
 Файлы создавай и меняй только инструментом Write/Edit внутри ${o.learningDir} или во временной папке ${tmpdir()}.
 Bash здесь только для чтения и npm-скриптов приложения: python, node, jq, heredoc и перенаправления
 (\`>\`, \`<<\`) запрещены — не пробуй (исключение — скрипты pdf2md ровно так, как описано в задаче). JSON читай инструментом Read, нужное в нём ищи Grep; схема данных —

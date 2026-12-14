@@ -3,6 +3,7 @@ import { access, constants, mkdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
+import { studyContext } from "../workspace.ts";
 import type { Runner, RunSpec } from "./jobs.ts";
 
 type Options = { learningDir: string; appDir: string; extraReadRoots: string[]; env: NodeJS.ProcessEnv };
@@ -46,7 +47,7 @@ async function locateCodex(env: NodeJS.ProcessEnv): Promise<string> {
 function instructions(o: Options, mode: RunSpec["mode"]) {
   const paths = `APP = ${o.appDir}\nLEARN = ${o.learningDir}\nVAULT = ${dirname(o.learningDir)}`;
   if (mode === "answer") return `${paths}\nОтветь в формате задания. Файлы доступны только для чтения.`;
-  return `${paths}
+  return `${studyContext(o.appDir, o.learningDir)}
 Запрос из учебного плеера. Для /lesson или /review прочитай и выполни соответствующую инструкцию APP/skills/<lesson или review>/SKILL.md и её ссылки. Используй APP, LEARN и VAULT выше.
 Для PDF используй инструкцию VAULT/.claude/skills/pdf2md/SKILL.md, если она установлена. Пути .claude/skills/pdf2md в задании указаны от VAULT.
 Запиши результат в LEARN, пройди проверку из инструкции. Уточнений у пользователя не запрашивай. Заверши кратким отчётом по-русски.`;
